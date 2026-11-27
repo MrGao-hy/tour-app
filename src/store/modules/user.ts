@@ -39,6 +39,7 @@ export const useUserStore = defineStore(
         const logout = () => {
             token.value = '';
             userInfo.value = null;
+            uni.reLaunch({ url: '/pages/login/Index' }).then();
             uni.removeStorageSync(TOKEN_KEY);
         };
 

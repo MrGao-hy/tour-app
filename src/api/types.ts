@@ -24,6 +24,10 @@ export interface IUser {
     avatar?: IAvatar | null;
     roles?: IRole[];
     douyinId?: string;
+    /** QQ号 */
+    qq?: string;
+    /** 身份证号 */
+    idCard?: string;
     loginEnabled?: boolean;
     signature?: string;
     birthDate?: string;

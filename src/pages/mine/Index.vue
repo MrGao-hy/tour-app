@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onReachBottom, onShow } from '@dcloudio/uni-app';
+import { onShow } from '@dcloudio/uni-app';
 import { useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getUserDailyApi } from '@/api/module/daily';
-import { changePasswordApi, uploadAvatarApi } from '@/api/module/user';
+import { uploadAvatarApi } from '@/api/module/user';
 import type { IDailyShare } from '@/api/types';
 import { useUserStore } from '@/store';
 import { resolveFileUrl } from '@/utils/file';
@@ -25,12 +25,6 @@ const pageNo = ref(1);
 const pages = ref(1);
 const total = ref(0);
 const loadingMore = ref(false);
-
-/* 修改密码弹窗 */
-const showPwdModal = ref(false);
-const oldPwd = ref('');
-const newPwd = ref('');
-const pwdSubmitting = ref(false);
 
 const roleLabel = computed(() => {
     const roles = userStore.userInfo?.roles ?? [];
@@ -79,12 +73,6 @@ onShow(() => {
     loadShares();
 });
 
-onReachBottom(() => {
-    if (pageNo.value < pages.value) {
-        loadShares(false);
-    }
-});
-
 /** 更换头像 */
 const changeAvatar = () => {
     uni.chooseImage({
@@ -126,34 +114,6 @@ const removeShare = (share: IDailyShare) => {
     });
 };
 
-/** 提交修改密码（成功后需重新登录） */
-const submitChangePwd = async () => {
-    if (!oldPwd.value || !newPwd.value) {
-        toast.warning('请填写完整');
-        return;
-    }
-    if (newPwd.value.length < 6) {
-        toast.warning('新密码至少 6 位');
-        return;
-    }
-    pwdSubmitting.value = true;
-    try {
-        await changePasswordApi(oldPwd.value, newPwd.value);
-        showPwdModal.value = false;
-        oldPwd.value = '';
-        newPwd.value = '';
-        toast.success('修改成功，请重新登录');
-        setTimeout(() => {
-            userStore.logout();
-            uni.navigateTo({ url: '/pages/login/Index' });
-        }, 800);
-    } catch {
-        /* 拦截器已提示 */
-    } finally {
-        pwdSubmitting.value = false;
-    }
-};
-
 const handleLogout = () => {
     message.confirm({
         title: '退出登录',
@@ -165,6 +125,21 @@ const handleLogout = () => {
             toast.success('已退出登录');
         },
     });
+};
+
+/** 编辑资料 */
+const goProfileEdit = () => {
+    uni.navigateTo({ url: '/pages/profile-edit/Index' });
+};
+
+/** 修改密码（独立页面，含强度检测） */
+const goPasswordPage = () => {
+    uni.navigateTo({ url: '/pages/password/Index' });
+};
+
+/** 旅行者地域分布 */
+const goRegionMap = () => {
+    uni.navigateTo({ url: '/pages/region/Index' });
 };
 
 const goLogin = () => {
@@ -219,28 +194,35 @@ const goPublish = () => {
                 <text class="mine__stat--label">我的日常</text>
             </view>
 
-            <!-- 日记宫格 -->
-            <view v-if="shares.length" class="mine__grid">
-                <view v-for="share in shares" :key="share.id" class="mine__grid--item" @tap="goDetail(share)">
-                    <hy-image
-                        :src="coverOf(share)"
-                        width="100%"
-                        height="300rpx"
-                        mode="aspectFill"
-                        bg-color="#E2E8F0"
-                        radius="16"
-                    ></hy-image>
-                    <!-- 视频标识 -->
-                    <view v-if="share.files?.[0]?.fileType === 'video'" class="mine__grid--video-tag">
-                        <hy-icon name="right" color="#fff" size="10"></hy-icon>
+            <!-- 日记横滑列表（hy-scroll-list：滑到最右自动加载下一页，自带滑动指示器） -->
+            <hy-scroll-list
+                v-if="shares.length"
+                indicator-active-color="#0EA5E9"
+                :indicator="false"
+                @scroll-right="loadShares(false)"
+            >
+                <view class="mine__grid--track">
+                    <view v-for="share in shares" :key="share.id" class="mine__grid--item" @tap="goDetail(share)">
+                        <hy-image
+                            :src="coverOf(share)"
+                            width="100%"
+                            height="400rpx"
+                            mode="aspectFill"
+                            bg-color="#E2E8F0"
+                            radius="16"
+                        ></hy-image>
+                        <!-- 视频标识 -->
+                        <view v-if="share.files?.[0]?.fileType === 'video'" class="mine__grid--video-tag">
+                            <hy-icon name="right" color="#fff" size="10"></hy-icon>
+                        </view>
+                        <!-- 删除按钮 -->
+                        <view class="mine__grid--delete" @tap.stop="removeShare(share)">
+                            <hy-icon name="close" color="#fff" size="10"></hy-icon>
+                        </view>
+                        <text class="mine__grid--title">{{ share.title || '无标题' }}</text>
                     </view>
-                    <!-- 删除按钮 -->
-                    <view class="mine__grid--delete" @tap.stop="removeShare(share)">
-                        <hy-icon name="close" color="#fff" size="10"></hy-icon>
-                    </view>
-                    <text class="mine__grid--title">{{ share.title || '无标题' }}</text>
                 </view>
-            </view>
+            </hy-scroll-list>
             <hy-empty
                 v-else
                 :show="true"
@@ -249,24 +231,55 @@ const goPublish = () => {
             ></hy-empty>
 
             <!-- 加载更多 -->
-            <view v-if="loadingMore" class="mine__loading">
-                <hy-icon name="loading" color="#0EA5E9" size="18" is-rotate></hy-icon>
-                <text class="mine__loading--text">加载中...</text>
-            </view>
+            <hy-loading
+                v-if="loadingMore"
+                text="加载中..."
+                mode="spinner"
+                color="#0EA5E9"
+                text-color="#94A3B8"
+                :text-size="11"
+                :custom-style="{ padding: '32rpx 0' }"
+            ></hy-loading>
 
-            <!-- 设置 -->
-            <view class="mine__settings">
-                <view class="mine__settings--item" @tap="showPwdModal = true">
-                    <hy-icon name="lock" color="#64748B" size="20"></hy-icon>
-                    <text class="mine__settings--text">修改密码</text>
-                    <hy-icon name="right" color="#CBD5E1" size="14"></hy-icon>
-                </view>
-                <view class="mine__settings--item" @tap="handleLogout">
-                    <hy-icon name="export" color="#EF4444" size="20"></hy-icon>
-                    <text class="mine__settings--text mine__settings--text-danger">退出登录</text>
-                    <view class="mine__settings--placeholder"></view>
-                </view>
-            </view>
+            <!-- 设置（hy-card + hy-cell 标准列表） -->
+            <hy-card
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                padding="0"
+                margin="48rpx 0 0"
+            >
+                <hy-cell clickable :border="false">
+                    <hy-cell-item
+                        title="编辑资料"
+                        :icon="{ name: 'write', color: '#64748B' }"
+                        name="profile"
+                        @click="goProfileEdit"
+                    ></hy-cell-item>
+                    <hy-cell-item
+                        title="修改密码"
+                        :icon="{ name: 'lock', color: '#64748B' }"
+                        name="password"
+                        @click="goPasswordPage"
+                    ></hy-cell-item>
+                    <hy-cell-item
+                        title="旅行者分布"
+                        :icon="{ name: 'location', color: '#64748B' }"
+                        name="region"
+                        @click="goRegionMap"
+                    ></hy-cell-item>
+                    <hy-cell-item
+                        name="logout"
+                        :icon="{ name: 'export', color: '#EF4444' }"
+                        @click="handleLogout"
+                    >
+                        <template #title>
+                            <text class="mine__settings--danger">退出登录</text>
+                        </template>
+                        <!-- 覆盖右箭头：退出登录不展示跳转暗示 -->
+                        <template #right-icon></template>
+                    </hy-cell-item>
+                </hy-cell>
+            </hy-card>
 
             <!-- 浮动发布 -->
             <hy-float-button
@@ -278,33 +291,6 @@ const goPublish = () => {
                 @click="goPublish"
             ></hy-float-button>
 
-            <!-- 修改密码弹窗 -->
-            <hy-modal
-                v-model="showPwdModal"
-                :message="false"
-                title="修改密码"
-                confirm-text="确认修改"
-                cancel-text="取消"
-                :show-cancel-button="true"
-                :auto-close="false"
-                :loading="pwdSubmitting"
-                @confirm="submitChangePwd"
-            >
-                <view class="mine__pwd-form">
-                    <hy-input
-                        v-model="oldPwd"
-                        password
-                        placeholder="原密码"
-                        :custom-style="{ backgroundColor: 'rgba(0,0,0,0.05)', padding: '10rpx 20rpx' }"
-                    ></hy-input>
-                    <hy-input
-                        v-model="newPwd"
-                        password
-                        placeholder="新密码（至少 6 位）"
-                        :custom-style="{ backgroundColor: 'rgba(0,0,0,0.05)', padding: '10rpx 20rpx' }"
-                    ></hy-input>
-                </view>
-            </hy-modal>
         </template>
     </view>
 </template>
@@ -424,14 +410,18 @@ const goPublish = () => {
         }
     }
 
+    /* 横滑轨道（hy-scroll-list 为 virtualHost 组件，外部 class 不生效，样式仅作用于插槽内元素） */
     &__grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 20rpx;
+        &--track {
+            /* 内联 flex：宽度随内容撑开，驱动横向滚动 */
+            display: inline-flex;
+            gap: 16rpx;
+        }
 
         &--item {
             position: relative;
-            width: calc((100% - 40rpx) / 3);
+            width: 280rpx;
+            flex-shrink: 0;
         }
 
         &--video-tag {
@@ -471,56 +461,10 @@ const goPublish = () => {
         }
     }
 
-    &__loading {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 12rpx;
-        padding: 32rpx 0;
-
-        &--text {
-            font-size: 22rpx;
-            color: #94a3b8;
-        }
-    }
-
-    &__settings {
-        margin-top: 48rpx;
-        background: #fff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
-
-        &--item {
-            display: flex;
-            align-items: center;
-            gap: 20rpx;
-            padding: 30rpx 28rpx;
-
-            &:active {
-                background: #f1f5f9;
-            }
-        }
-
-        &--text {
-            flex: 1;
-            font-size: 28rpx;
-            color: #334155;
-
-            &-danger {
-                color: #ef4444;
-            }
-        }
-
-        &--placeholder {
-            width: 28rpx;
-        }
-    }
-
-    &__pwd-form {
-        display: flex;
-        flex-direction: column;
-        gap: 20rpx;
-        padding: 24rpx 8rpx;
+    /* 退出登录红字（#title 插槽内容，编译在本组件作用域） */
+    &__settings--danger {
+        font-size: 28rpx;
+        color: #ef4444;
     }
 }
 </style>

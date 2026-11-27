@@ -8,6 +8,11 @@ import UniKuRoot from '@uni-ku/root';
 // https://vitejs.dev/config/
 export default defineConfig({
     plugins: [UniPages(useUniPages), UniKuRoot(), uni()],
+    optimizeDeps: {
+        // uni-echarts 主入口（.vue）与 /shared（JS）必须共享同一份 shared-core，
+        // 预构建会拆成两个模块实例导致 provide/inject 的 Symbol 对不上
+        exclude: ['uni-echarts', 'uni-echarts/shared'],
+    },
     resolve: {
         alias: {
             '@': resolve(__dirname, 'src'),

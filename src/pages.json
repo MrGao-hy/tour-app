@@ -48,10 +48,40 @@
 			}
 		},
 		{
+			"path": "pages/password/Index",
+			"type": "page",
+			"style": {
+				"navigationBarTitleText": "修改密码",
+				"navigationBarBackgroundColor": "#F0F9FF",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F0F9FF"
+			}
+		},
+		{
+			"path": "pages/profile-edit/Index",
+			"type": "page",
+			"style": {
+				"navigationBarTitleText": "编辑资料",
+				"navigationBarBackgroundColor": "#F0F9FF",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F0F9FF"
+			}
+		},
+		{
 			"path": "pages/publish/Index",
 			"type": "page",
 			"style": {
 				"navigationBarTitleText": "发布日常",
+				"navigationBarBackgroundColor": "#F0F9FF",
+				"navigationBarTextStyle": "black",
+				"backgroundColor": "#F0F9FF"
+			}
+		},
+		{
+			"path": "pages/region/Index",
+			"type": "page",
+			"style": {
+				"navigationBarTitleText": "旅行者分布",
 				"navigationBarBackgroundColor": "#F0F9FF",
 				"navigationBarTextStyle": "black",
 				"backgroundColor": "#F0F9FF"
@@ -65,6 +95,20 @@
 				"navigationBarBackgroundColor": "#F0F9FF",
 				"navigationBarTextStyle": "black",
 				"backgroundColor": "#F0F9FF"
+			}
+		},
+		{
+			"path": "pages/user/Index",
+			"type": "page",
+			"style": {
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/users/Index",
+			"type": "page",
+			"style": {
+				"navigationStyle": "custom"
 			}
 		}
 	],
@@ -83,7 +127,13 @@
 			{
 				"pagePath": "pages/mine/Index",
 				"text": "我的"
+			},
+			// #ifdef H5
+			{
+				"pagePath": "pages/users/Index",
+				"text": "旅行者"
 			}
+			// #endif
 		]
 	}
 }

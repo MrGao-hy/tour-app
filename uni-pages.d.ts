@@ -8,8 +8,13 @@ type _LocationUrl =
   "/pages/detail/Index" |
   "/pages/login/Index" |
   "/pages/mine/Index" |
+  "/pages/password/Index" |
+  "/pages/profile-edit/Index" |
   "/pages/publish/Index" |
-  "/pages/register/Index";
+  "/pages/region/Index" |
+  "/pages/register/Index" |
+  "/pages/user/Index" |
+  "/pages/users/Index";
 
 interface NavigateToOptions {
   url: _LocationUrl;
@@ -17,7 +22,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: "/pages/index/Index" | "/pages/mine/Index"
+  url: "/pages/index/Index" | "/pages/users/Index" | "/pages/mine/Index"
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions;

@@ -153,6 +153,11 @@ const onVideoPause = (share: IDailyShare) => {
     playingMap.value = { ...playingMap.value, [share.id]: false };
 };
 
+/** 头像点击：进入用户主页 */
+const goUserPage = (share: IDailyShare) => {
+    uni.navigateTo({ url: `/pages/user/Index?id=${share.userId}` });
+};
+
 /** 悬浮按钮：去发布 */
 const onPublish = () => {
     if (!userStore.isLogin) {
@@ -326,7 +331,7 @@ loadFirst();
 
                     <!-- 右侧操作栏 -->
                     <view class="feed__actions">
-                        <view class="feed__actions--avatar">
+                        <view class="feed__actions--avatar" @tap.stop="goUserPage(share)">
                             <hy-avatar
                                 :src="avatarUrlOf(share)"
                                 size="small"

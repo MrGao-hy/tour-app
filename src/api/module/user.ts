@@ -1,5 +1,5 @@
 import http from '@/api/request';
-import type { ILoginResult, IUser, IVerifyCode } from '@/api/types';
+import type { ILoginResult, IPage, IUser, IVerifyCode } from '@/api/types';
 import { TOKEN_KEY } from '@/api/request';
 import { apiConfig } from '@/config/env';
 
@@ -24,6 +24,11 @@ export const registerApi = (data: Partial<IUser> & { userName: string; password:
 /** 用户信息：id 为空返回当前登录用户 */
 export const getUserInfoApi = (id?: string) => {
     return http.post<IUser>('/user/info', id ? { id } : {});
+};
+
+/** 用户列表（分页，按注册时间倒序，登录即可访问） */
+export const getUserListApi = (current = 1, size = 20) => {
+    return http.post<IPage<IUser>>('/user/list', { current, size });
 };
 
 /** 更新用户信息（只能改自己，服务端忽略敏感字段） */

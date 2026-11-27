@@ -21,6 +21,10 @@ export default defineUniPages({
         text: '首页',
       },
       {
+        pagePath: 'pages/users/Index',
+        text: '旅行者',
+      },
+      {
         pagePath: 'pages/mine/Index',
         text: '我的',
       }

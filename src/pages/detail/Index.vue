@@ -6,6 +6,7 @@ import { deleteShareApi, getDailyDetailApi } from '@/api/module/daily';
 import type { IDailyShare } from '@/api/types';
 import { useUserStore } from '@/store';
 import { resolveFileUrl } from '@/utils/file';
+import { hasVideoSaveAbility, saveImageToAlbum, saveVideoToAlbum } from '@/utils/media-save';
 
 definePage({
     style: {
@@ -23,6 +24,10 @@ const userStore = useUserStore();
 const share = ref<IDailyShare | null>(null);
 const loading = ref(true);
 const currentFile = ref(0);
+const savingMedia = ref(false);
+
+/** 视频保存入口显隐（saveVideoToPhotosAlbum 不支持 H5） */
+const showVideoSave = hasVideoSaveAbility();
 
 const files = computed(() => share.value?.files ?? []);
 const isVideo = computed(() => files.value[0]?.fileType === 'video');
@@ -92,6 +97,36 @@ const handleDelete = () => {
 const goHome = () => {
     uni.switchTab({ url: '/pages/index/Index' });
 };
+
+/** 保存当前媒体到相册：图片存当前张，视频存视频文件 */
+const handleSave = async () => {
+    if (!share.value || savingMedia.value) return;
+    if (isVideo.value) {
+        const videoUrl = resolveFileUrl(files.value[0]?.url);
+        if (!videoUrl) return;
+        savingMedia.value = true;
+        try {
+            await saveVideoToAlbum(videoUrl);
+        } finally {
+            savingMedia.value = false;
+        }
+        return;
+    }
+    const imageUrl = imageUrls.value[currentFile.value];
+    if (!imageUrl) return;
+    savingMedia.value = true;
+    try {
+        await saveImageToAlbum(imageUrl);
+    } finally {
+        savingMedia.value = false;
+    }
+};
+
+/** 点击作者信息：进入用户主页 */
+const goUserPage = () => {
+    if (!share.value?.userId) return;
+    uni.navigateTo({ url: `/pages/user/Index?id=${share.value.userId}` });
+};
 </script>
 
 <template>
@@ -157,16 +192,26 @@ const goHome = () => {
             <!-- 亮色信息卡片 -->
             <view class="detail__info">
                 <view class="detail__info--head">
-                    <view class="detail__info--user">
+                    <view class="detail__info--user" @tap="goUserPage">
                         <hy-avatar :src="avatarUrl" size="small"></hy-avatar>
                         <view class="detail__info--user-meta">
                             <text class="detail__info--name">@{{ share.userName || '旅行者' }}</text>
                             <text class="detail__info--time">发布于 {{ share.createTime }}</text>
                         </view>
                     </view>
-                    <view v-if="canDelete" class="detail__info--delete" @tap="handleDelete">
-                        <hy-icon name="delete" color="#EF4444" size="20"></hy-icon>
-                        <text class="detail__info--delete-text">删除</text>
+                    <view class="detail__info--ops">
+                        <view
+                            v-if="isVideo ? showVideoSave : imageUrls.length"
+                            class="detail__info--save"
+                            @tap="handleSave"
+                        >
+                            <hy-icon name="download" color="#0EA5E9" size="20"></hy-icon>
+                            <text class="detail__info--save-text">{{ savingMedia ? '保存中' : '保存' }}</text>
+                        </view>
+                        <view v-if="canDelete" class="detail__info--delete" @tap="handleDelete">
+                            <hy-icon name="delete" color="#EF4444" size="20"></hy-icon>
+                            <text class="detail__info--delete-text">删除</text>
+                        </view>
                     </view>
                 </view>
 
@@ -300,6 +345,26 @@ const goHome = () => {
         &--time {
             font-size: 22rpx;
             color: #94a3b8;
+        }
+
+        &--ops {
+            display: flex;
+            align-items: center;
+            gap: 16rpx;
+        }
+
+        &--save {
+            display: flex;
+            align-items: center;
+            gap: 8rpx;
+            padding: 12rpx 24rpx;
+            background: rgba(14, 165, 233, 0.08);
+            border-radius: 24rpx;
+        }
+
+        &--save-text {
+            font-size: 24rpx;
+            color: #0ea5e9;
         }
 
         &--delete {
