@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "hy-app": {
+      "source": "hy-uniapp/skills",
+      "commit": "41e763e4b79ef915c42ed9d9fb2b19590cce065e",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "7f13d7ef2c5be352bea8b0c1423b632667133cce39db1db642d92bd3b768ab5b"
+    }
+  }
+}
