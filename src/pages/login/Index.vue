@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useToast } from '@hy-app/ui';
 import { loginApi, verifyCodeApi } from '@/api/module/user';
-import { useUserStore } from '@/store';
+import { useToolsStore, useUserStore } from '@/store';
 
 definePage({
     style: {
@@ -11,6 +11,7 @@ definePage({
 });
 
 const toast = useToast();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const userName = ref('');
@@ -51,6 +52,7 @@ const handleLogin = async () => {
         userStore.setToken(data.token);
         await userStore.fetchUserInfo();
         toast.success('登录成功');
+        uni.setStorageSync('need_refresh_feed', true);
         setTimeout(() => {
             uni.navigateBack({
                 fail: () => uni.switchTab({ url: '/pages/index/Index' }),
@@ -76,19 +78,25 @@ onMounted(refreshCode);
     <view class="login">
         <view class="login__brand">
             <view class="login__brand--icon">
-                <hy-icon name="camera" color="#0EA5E9" size="34"></hy-icon>
+                <hy-icon name="camera" :color="toolsStore.themeColor" size="34"></hy-icon>
             </view>
             <text class="login__brand--title">旅行日记</text>
             <text class="login__brand--slogan">记录此刻，分享日常</text>
         </view>
 
-        <view class="login__card">
+        <hy-card
+            :border-radius="16"
+            box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.1)"
+            padding="48rpx 40rpx"
+            :show-foot="false"
+            :body-style="{ display: 'flex', flexDirection: 'column', gap: '28rpx' }"
+        >
             <hy-input
                 v-model="userName"
                 placeholder="用户名 / 手机号"
                 :prefix-icon="{ name: 'me' }"
                 shape="circle"
-                :custom-style="{ backgroundColor: '#F1F5F9', padding: '6rpx 24rpx', color: '#0C4A6E' }"
+                :custom-style="{ padding: '20rpx 24rpx' }"
             ></hy-input>
 
             <hy-input
@@ -97,7 +105,7 @@ onMounted(refreshCode);
                 placeholder="密码"
                 :prefix-icon="{ name: 'lock' }"
                 shape="circle"
-                :custom-style="{ backgroundColor: '#F1F5F9', padding: '6rpx 24rpx', color: '#0C4A6E' }"
+                :custom-style="{ padding: '20rpx 24rpx' }"
             ></hy-input>
 
             <view class="login__code">
@@ -105,7 +113,7 @@ onMounted(refreshCode);
                     v-model="code"
                     placeholder="验证码"
                     shape="circle"
-                    :custom-style="{ backgroundColor: '#F1F5F9', padding: '6rpx 24rpx', color: '#0C4A6E' }"
+                    :custom-style="{ padding: '20rpx 24rpx' }"
                 ></hy-input>
                 <image
                     v-if="codeImage"
@@ -114,7 +122,11 @@ onMounted(refreshCode);
                     mode="scaleToFill"
                     @tap="refreshCode"
                 ></image>
-                <view v-else class="login__code--image login__code--placeholder" @tap="refreshCode">
+                <view
+                    v-else
+                    class="login__code--image login__code--placeholder"
+                    @tap="refreshCode"
+                >
                     <text>点击获取</text>
                 </view>
             </view>
@@ -122,13 +134,13 @@ onMounted(refreshCode);
             <hy-button
                 text="登录"
                 shape="circle"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 :loading="loading"
                 loading-text="登录中..."
                 :custom-style="{ margin: '32rpx 0 0', border: 'none' }"
                 @click="handleLogin"
             ></hy-button>
-        </view>
+        </hy-card>
 
         <view class="login__footer" @tap="goRegister">
             <text class="login__footer--text">还没有账号？</text>
@@ -141,9 +153,7 @@ onMounted(refreshCode);
 .login {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
     padding: 0 64rpx;
-    background-color: #f0f9ff;
 
     &__brand {
         display: flex;
@@ -158,7 +168,7 @@ onMounted(refreshCode);
             width: 140rpx;
             height: 140rpx;
             margin-bottom: 32rpx;
-            background: rgba(14, 165, 233, 0.12);
+            background: rgba($hy-primary, 0.12);
             border-radius: 40rpx;
         }
 
@@ -176,16 +186,6 @@ onMounted(refreshCode);
         }
     }
 
-    &__card {
-        display: flex;
-        flex-direction: column;
-        gap: 28rpx;
-        padding: 48rpx 40rpx;
-        background: #fff;
-        border-radius: 32rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.1);
-    }
-
     &__code {
         display: flex;
         gap: 20rpx;
@@ -195,7 +195,6 @@ onMounted(refreshCode);
             flex-shrink: 0;
             width: 200rpx;
             height: 72rpx;
-            border-radius: 36rpx;
         }
 
         &--placeholder {
@@ -221,7 +220,7 @@ onMounted(refreshCode);
 
         &--link {
             font-size: 26rpx;
-            color: #0ea5e9;
+            color: $hy-primary;
             font-weight: 600;
         }
     }

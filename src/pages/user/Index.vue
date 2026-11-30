@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad, onReachBottom } from '@dcloudio/uni-app';
-import { useToast } from '@hy-app/ui';
+import { IconConfig, useToast } from '@hy-app/ui';
 import { getUserDailyApi } from '@/api/module/daily';
 import { getUserInfoApi } from '@/api/module/user';
 import type { IDailyShare, IUser } from '@/api/types';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore } from '@/store';
 
 definePage({
     style: {
@@ -16,6 +16,7 @@ definePage({
 const PAGE_SIZE = 12;
 
 const toast = useToast();
+const toolsStore = useToolsStore();
 
 const userId = ref('');
 /** 用户资料 */
@@ -32,12 +33,8 @@ const loadingMore = ref(false);
 const displayName = computed(
     () => userInfo.value?.name || userInfo.value?.userName || '旅行者'
 );
-const avatarUrl = computed(() => resolveFileUrl(userInfo.value?.avatar?.url));
 
-const roleLabel = computed(() => {
-    const roles = userInfo.value?.roles ?? [];
-    return roles.map(r => r.label).join(' / ');
-});
+const avatarUrl = computed(() => userInfo.value?.avatar?.url ?? '');
 
 /** 性别：0 女 / 1 男 / 其他未知不展示 */
 const sexLabel = computed(() => {
@@ -50,7 +47,7 @@ const sexLabel = computed(() => {
 });
 
 /** 资料标签默认配色（天空蓝） */
-const TAG_BLUE = '#0EA5E9';
+const TAG_BLUE = toolsStore.themeColor;
 /** 女生标签配色（粉色） */
 const TAG_PINK = '#EC4899';
 
@@ -61,7 +58,8 @@ const profileTags = computed(() => {
     const tags: { icon: string; text: string; color: string }[] = [];
     if (sexLabel.value) {
         tags.push({
-            icon: 'people',
+            icon:
+                sexLabel.value === '女' ? IconConfig.FEMALE : IconConfig.MALE,
             text: sexLabel.value,
             color: sexLabel.value === '女' ? TAG_PINK : TAG_BLUE,
         });
@@ -93,7 +91,9 @@ const detailRows = computed(() => {
     push('邮箱', info.email);
     push('抖音号', info.douyinId);
     push('生日', info.birthDate?.slice(0, 10));
-    const region = [info.province, info.city, info.counties].filter(Boolean).join(' ');
+    const region = [info.province, info.city, info.counties]
+        .filter(Boolean)
+        .join(' ');
     push('所在地', region);
     push('详细地址', info.address);
     push('学校', info.school);
@@ -112,8 +112,8 @@ const loadMoreState = computed<'loadMore' | 'loading' | 'noMore'>(() => {
 
 const coverOf = (share: IDailyShare) => {
     const first = share.files?.[0];
-    if (first) return resolveFileUrl(first.url);
-    return resolveFileUrl(share.shareUrl);
+    if (first) return first.url ?? '';
+    return share.shareUrl ?? '';
 };
 
 /** 加载用户资料 */
@@ -205,7 +205,11 @@ const goBack = () => {
                 <!-- 自定义返回按钮（插槽在点击区域内，@left-click 仍会触发） -->
                 <template #left>
                     <view class="user__nav-back">
-                        <hy-icon name="arrow-left" color="#ffffff" size="20"></hy-icon>
+                        <hy-icon
+                            name="arrow-left"
+                            color="#ffffff"
+                            size="20"
+                        ></hy-icon>
                     </view>
                 </template>
             </hy-navbar>
@@ -216,7 +220,7 @@ const goBack = () => {
             <hy-loading
                 text="加载中..."
                 mode="spinner"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 text-color="#94A3B8"
                 :text-size="11"
                 direction="column"
@@ -231,7 +235,7 @@ const goBack = () => {
                 description="用户不存在或已被删除"
                 :button="{
                     text: '返回',
-                    shape: 'circle'
+                    shape: 'circle',
                 }"
                 @click="goBack"
             ></hy-empty>
@@ -239,18 +243,29 @@ const goBack = () => {
 
         <template v-else>
             <!-- 用户信息卡（上叠渐变头部） -->
-            <view class="user__card">
+            <hy-card
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                margin="-80rpx 32rpx 0"
+                padding="36rpx 24rpx"
+                :show-foot="false"
+                :custom-style="{ zIndex: 1 }"
+            >
                 <view class="user__card--head">
                     <view class="user__card--avatar" @tap="previewAvatar">
                         <hy-avatar :src="avatarUrl" size="large"></hy-avatar>
                     </view>
                     <view class="user__card--info">
                         <view class="user__card--name-row">
-                            <text class="user__card--name">{{ displayName }}</text>
-                            <text v-if="roleLabel" class="user__card--role">{{ roleLabel }}</text>
+                            <text class="user__card--name">{{
+                                displayName
+                            }}</text>
+                            <role-tag :roles="userInfo?.roles"></role-tag>
                         </view>
                         <text class="user__card--signature">
-                            {{ userInfo.signature || '这个人很懒，什么都没留下' }}
+                            {{
+                                userInfo.signature || '这个人很懒，什么都没留下'
+                            }}
                         </text>
                     </view>
                 </view>
@@ -269,10 +284,17 @@ const goBack = () => {
                         :icon="{ name: tag.icon, color: tag.color }"
                     ></hy-tag>
                 </view>
-            </view>
+            </hy-card>
 
             <!-- 详细资料 -->
-            <view v-if="detailRows.length" class="user__detail">
+            <hy-card
+                v-if="detailRows.length"
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                margin="24rpx 32rpx 0"
+                padding="28rpx 24rpx"
+                :show-foot="false"
+            >
                 <view class="user__detail--title">详细资料</view>
                 <view
                     v-for="row in detailRows"
@@ -282,7 +304,7 @@ const goBack = () => {
                     <text class="user__detail--label">{{ row.label }}</text>
                     <text class="user__detail--value">{{ row.value }}</text>
                 </view>
-            </view>
+            </hy-card>
 
             <!-- 日常动态 -->
             <view class="user__section">
@@ -312,7 +334,9 @@ const goBack = () => {
                     >
                         <hy-icon name="right" color="#fff" size="10"></hy-icon>
                     </view>
-                    <text class="user__grid--title">{{ share.title || '无标题' }}</text>
+                    <text class="user__grid--title">{{
+                        share.title || '无标题'
+                    }}</text>
                 </view>
             </view>
 
@@ -338,15 +362,14 @@ const goBack = () => {
 
 <style lang="scss" scoped>
 .user {
-    min-height: 100vh;
     padding-bottom: 48rpx;
     box-sizing: border-box;
-    background-color: #f0f9ff;
+    background-color: $hy-background;
 
     &__header {
         /* 底部圆弧 + 供信息卡上叠的空间 */
         padding-bottom: 110rpx;
-        background: linear-gradient(150deg, #0ea5e9 0%, #38bdf8 100%);
+        background: linear-gradient(150deg, $hy-primary 0%, #38bdf8 100%);
         border-radius: 0 0 40rpx 40rpx;
     }
 
@@ -365,61 +388,43 @@ const goBack = () => {
         }
     }
 
-    &__card {
-        position: relative;
-        z-index: 1;
-        margin: -80rpx 32rpx 0;
-        padding: 36rpx 24rpx;
-        background: #ffffff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+    /* 用户信息卡元素样式（容器由 hy-card 管理） */
+    &__card--head {
+        display: flex;
+        align-items: center;
+        gap: 28rpx;
+    }
 
-        &--head {
-            display: flex;
-            align-items: center;
-            gap: 28rpx;
-        }
+    &__card--avatar {
+        flex-shrink: 0;
+    }
 
-        &--avatar {
-            flex-shrink: 0;
-        }
+    &__card--info {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 10rpx;
+        min-width: 0;
+    }
 
-        &--info {
-            display: flex;
-            flex: 1;
-            flex-direction: column;
-            gap: 10rpx;
-            min-width: 0;
-        }
+    &__card--name-row {
+        display: flex;
+        align-items: center;
+        gap: 16rpx;
+    }
 
-        &--name-row {
-            display: flex;
-            align-items: center;
-            gap: 16rpx;
-        }
+    &__card--name {
+        overflow: hidden;
+        font-size: 34rpx;
+        font-weight: 700;
+        color: #0c4a6e;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 
-        &--name {
-            overflow: hidden;
-            font-size: 34rpx;
-            font-weight: 700;
-            color: #0c4a6e;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        &--role {
-            flex-shrink: 0;
-            padding: 4rpx 16rpx;
-            font-size: 20rpx;
-            color: #0ea5e9;
-            background: rgba(14, 165, 233, 0.1);
-            border-radius: 16rpx;
-        }
-
-        &--signature {
-            font-size: 24rpx;
-            color: #64748b;
-        }
+    &__card--signature {
+        font-size: 24rpx;
+        color: #64748b;
     }
 
     &__tags {
@@ -429,40 +434,33 @@ const goBack = () => {
         margin-top: 28rpx;
     }
 
-    &__detail {
-        margin: 24rpx 32rpx 0;
-        padding: 28rpx 24rpx;
-        background: #ffffff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+    /* 详细资料元素样式（容器由 hy-card 管理） */
+    &__detail--title {
+        margin-bottom: 8rpx;
+        font-size: 28rpx;
+        font-weight: 700;
+        color: #0c4a6e;
+    }
 
-        &--title {
-            margin-bottom: 8rpx;
-            font-size: 28rpx;
-            font-weight: 700;
-            color: #0c4a6e;
-        }
+    &__detail--row {
+        display: flex;
+        align-items: flex-start;
+        gap: 24rpx;
+        padding: 16rpx 0;
+    }
 
-        &--row {
-            display: flex;
-            align-items: flex-start;
-            gap: 24rpx;
-            padding: 16rpx 0;
-        }
+    &__detail--label {
+        flex-shrink: 0;
+        width: 140rpx;
+        font-size: 24rpx;
+        color: #94a3b8;
+    }
 
-        &--label {
-            flex-shrink: 0;
-            width: 140rpx;
-            font-size: 24rpx;
-            color: #94a3b8;
-        }
-
-        &--value {
-            flex: 1;
-            font-size: 24rpx;
-            color: #334155;
-            word-break: break-all;
-        }
+    &__detail--value {
+        flex: 1;
+        font-size: 24rpx;
+        color: #334155;
+        word-break: break-all;
     }
 
     &__section {
@@ -527,6 +525,5 @@ const goBack = () => {
     &__none {
         padding-top: 240rpx;
     }
-
 }
 </style>

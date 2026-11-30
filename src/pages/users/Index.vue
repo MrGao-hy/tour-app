@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onReachBottom, onShow } from '@dcloudio/uni-app';
-import { getUserListApi } from '@/api/module/user';
+import { onShow } from '@dcloudio/uni-app';
+import { getAllUsersApi } from '@/api/module/user';
 import type { IUser } from '@/api/types';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore, useUserStore } from '@/store';
+
+/** 无法识别首字母（数字/符号开头）时的分组名；不用 # 是因其会破坏 H5 端锚点 id 的选择器查询 */
+const OTHER_KEY = '其他';
 
 definePage({
     style: {
@@ -12,34 +14,30 @@ definePage({
     },
 });
 
-const PAGE_SIZE = 20;
-
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const users = ref<IUser[]>([]);
-const pageNo = ref(1);
-const pages = ref(1);
 const total = ref(0);
 const firstLoading = ref(true);
-const loadingMore = ref(false);
+/** 当前激活的索引，由 hy-index-bar 在滚动/点击时自动同步 */
+const activeIndex = ref('');
 
-const hasMore = computed(() => pageNo.value < pages.value);
-
-/** 列表底部加载状态（hy-divider 三态）：loadMore 可加载 / loading 加载中 / noMore 没有更多 */
-const loadMoreState = computed<'loadMore' | 'loading' | 'noMore'>(() => {
-    if (loadingMore.value) return 'loading';
-    return hasMore.value ? 'loadMore' : 'noMore';
-});
+/** 按首字母分组的用户集合 */
+interface IUserGroup {
+    letter: string;
+    users: IUser[];
+}
 
 const emptyText = computed(() =>
-    userStore.isLogin ? '还没有旅行者加入，快去分享第一条日常吧' : '登录后查看全部旅行者'
+    userStore.isLogin
+        ? '还没有旅行者加入，快去分享第一条日常吧'
+        : '登录后查看全部旅行者'
 );
 
-const avatarOf = (user: IUser) => resolveFileUrl(user.avatar?.url);
+const avatarOf = (user: IUser) => user.avatar?.url ?? '';
 
 const displayNameOf = (user: IUser) => user.name || user.userName || '旅行者';
-
-const roleOf = (user: IUser) => (user.roles ?? []).map(r => r.label).join(' / ');
 
 /** 签名过长截断，避免撑破列表行 */
 const signatureOf = (user: IUser) => {
@@ -47,30 +45,87 @@ const signatureOf = (user: IUser) => {
     return text.length > 30 ? `${text.slice(0, 30)}…` : text;
 };
 
-/** 加载用户列表（分页） */
-const loadUsers = async (reset = true) => {
-    const targetPage = reset ? 1 : pageNo.value + 1;
-    if (!reset && (loadingMore.value || !hasMore.value)) return;
+/** 拼音分界字：每组拼音的起始代表字，与汉字按 zh 拼音序 localeCompare 对比定位首字母 */
+const PINYIN_BOUNDS: [string, string][] = [
+    ['A', '阿'],
+    ['B', '芭'],
+    ['C', '擦'],
+    ['D', '搭'],
+    ['E', '蛾'],
+    ['F', '发'],
+    ['G', '噶'],
+    ['H', '哈'],
+    ['J', '击'],
+    ['K', '喀'],
+    ['L', '垃'],
+    ['M', '妈'],
+    ['N', '拿'],
+    ['O', '哦'],
+    ['P', '啪'],
+    ['Q', '七'],
+    ['R', '然'],
+    ['S', '撒'],
+    ['T', '塌'],
+    ['W', '挖'],
+    ['X', '昔'],
+    ['Y', '压'],
+    ['Z', '匝'],
+];
 
-    if (reset) {
-        pageNo.value = 1;
-        firstLoading.value = true;
-    } else {
-        loadingMore.value = true;
+/** 取显示名首字母：英文直接大写，汉字与分界字逐组对比，其余归入"其他" */
+const firstLetterOf = (name: string) => {
+    const char = (name || '').trim().charAt(0);
+    if (!char) return OTHER_KEY;
+    const upper = char.toUpperCase();
+    if (/[A-Z]/.test(upper)) return upper;
+    if (/[\u4e00-\u9fa5]/.test(char)) {
+        let letter = OTHER_KEY;
+        for (const [key, bound] of PINYIN_BOUNDS) {
+            if (char.localeCompare(bound, 'zh-CN-u-co-pinyin') >= 0) {
+                letter = key;
+            } else {
+                break;
+            }
+        }
+        return letter;
     }
+    return OTHER_KEY;
+};
+
+/** 用户按首字母分组：A→Z 字母序，组内按名称拼音序，无法识别的"其他"组置于末尾 */
+const groups = computed<IUserGroup[]>(() => {
+    const map = new Map<string, IUser[]>();
+    for (const user of users.value) {
+        const letter = firstLetterOf(displayNameOf(user));
+        const bucket = map.get(letter);
+        if (bucket) {
+            bucket.push(user);
+        } else {
+            map.set(letter, [user]);
+        }
+    }
+    const byName = (a: IUser, b: IUser) =>
+        displayNameOf(a).localeCompare(displayNameOf(b), 'zh-CN-u-co-pinyin');
+    return [...map.entries()]
+        .sort(([a], [b]) => {
+            if (a === OTHER_KEY) return 1;
+            if (b === OTHER_KEY) return -1;
+            return a.localeCompare(b);
+        })
+        .map(([letter, list]) => ({ letter, users: list.sort(byName) }));
+});
+
+/** 加载全部用户（循环翻页取完，用于本地按首字母分组） */
+const loadUsers = async () => {
+    firstLoading.value = true;
     try {
-        const data = await getUserListApi(targetPage, PAGE_SIZE);
-        users.value = reset
-            ? (data.records ?? [])
-            : users.value.concat(data.records ?? []);
-        pageNo.value = data.current || targetPage;
-        pages.value = data.pages || 1;
-        total.value = data.total ?? users.value.length;
+        const result = await getAllUsersApi();
+        users.value = result.users;
+        total.value = result.total;
     } catch {
         /* 拦截器已提示 */
     } finally {
         firstLoading.value = false;
-        loadingMore.value = false;
     }
 };
 
@@ -82,12 +137,6 @@ onShow(() => {
         users.value = [];
         total.value = 0;
         firstLoading.value = false;
-    }
-});
-
-onReachBottom(() => {
-    if (!firstLoading.value) {
-        loadUsers(false);
     }
 });
 
@@ -111,17 +160,22 @@ const onEmptyClick = () => {
 
 <template>
     <view class="users">
-
         <!-- 统计（左侧总数，右侧分布地图入口） -->
         <view v-if="total" class="users__stat">
             <view class="users__stat--left">
                 <text class="users__stat--num">{{ total }}</text>
                 <text class="users__stat--label">位旅行者已加入</text>
             </view>
-            <view class="users__stat--map" @tap="goRegionMap">
-                <hy-icon name="location" color="#0EA5E9" size="14"></hy-icon>
-                <text class="users__stat--map-text">分布地图</text>
-            </view>
+            <hy-tag
+                label="分布地图"
+                shape="circle"
+                plain
+                plain-fill
+                :border="false"
+                :color="toolsStore.themeColor"
+                :icon="{ name: 'location' }"
+                @click="goRegionMap"
+            ></hy-tag>
         </view>
 
         <!-- 首屏加载 -->
@@ -129,41 +183,63 @@ const onEmptyClick = () => {
             <hy-loading
                 text="加载中..."
                 mode="spinner"
-                color="#0EA5E9"
-                text-color="#94A3B8"
-                :text-size="11"
+                :color="toolsStore.themeColor"
                 direction="column"
             ></hy-loading>
         </view>
 
-        <!-- 用户列表（hy-card + hy-cell，行分隔线与右箭头由组件内建） -->
-        <hy-card
-            v-else-if="users.length"
-            :border-radius="14"
-            box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
-            padding="0"
-            margin="0 0 24rpx"
-        >
-            <hy-cell clickable>
-                <hy-cell-item
-                    v-for="user in users"
-                    :key="user.id"
-                    :sub="signatureOf(user)"
-                    :name="user.id"
-                    @click="goUser"
+        <!-- 用户列表（hy-index-bar 接管滚动，锚点放入插槽后自动注册，滚动吸顶并同步索引） -->
+        <view v-else-if="groups.length" class="users__body">
+            <hy-index-bar
+                v-model="activeIndex"
+                :width="24"
+                :index-size="11"
+                index-color="#94A3B8"
+                active-index-color="#FFFFFF"
+                :active-index-bg-color="toolsStore.themeColor"
+            >
+                <view
+                    v-for="group in groups"
+                    :key="group.letter"
+                    class="users__group"
                 >
-                    <template #icon>
-                        <hy-avatar :src="avatarOf(user)" :size="40"></hy-avatar>
-                    </template>
-                    <template #title>
-                        <view class="users__name-row">
-                            <text class="users__name">{{ displayNameOf(user) }}</text>
-                            <text v-if="roleOf(user)" class="users__role">{{ roleOf(user) }}</text>
-                        </view>
-                    </template>
-                </hy-cell-item>
-            </hy-cell>
-        </hy-card>
+                    <hy-index-anchor :index="group.letter"></hy-index-anchor>
+                    <hy-card
+                        :border-radius="14"
+                        box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                        padding="0"
+                        margin="8rpx 0 24rpx"
+                    >
+                        <hy-cell clickable :is-right-icon="false">
+                            <hy-cell-item
+                                v-for="user in group.users"
+                                :key="user.id"
+                                :sub="signatureOf(user)"
+                                :name="user.id"
+                                @click="goUser"
+                            >
+                                <template #icon>
+                                    <hy-avatar
+                                        :src="avatarOf(user)"
+                                        :size="40"
+                                    ></hy-avatar>
+                                </template>
+                                <template #title>
+                                    <view class="users__name-row">
+                                        <text class="users__name">{{
+                                            displayNameOf(user)
+                                        }}</text>
+                                        <role-tag
+                                            :roles="user.roles"
+                                        ></role-tag>
+                                    </view>
+                                </template>
+                            </hy-cell-item>
+                        </hy-cell>
+                    </hy-card>
+                </view>
+            </hy-index-bar>
+        </view>
 
         <!-- 空状态（未登录带去登录按钮） -->
         <hy-empty
@@ -171,27 +247,52 @@ const onEmptyClick = () => {
             :show="true"
             mode="content"
             :description="emptyText"
-            :button="userStore.isLogin ? undefined : { text: '去登录', shape: 'circle' }"
+            :button="
+                userStore.isLogin
+                    ? undefined
+                    : { text: '去登录', shape: 'circle' }
+            "
             @click="onEmptyClick"
         ></hy-empty>
-
-        <!-- 底部加载状态（loadMore / loading / noMore 三态） -->
-        <hy-divider
-            v-if="users.length"
-            :text="loadMoreState"
-            text-color="#94A3B8"
-            :text-size="11"
-            line-color="#E2E8F0"
-        ></hy-divider>
     </view>
 </template>
 
 <style lang="scss" scoped>
 .users {
-    min-height: 100vh;
-    padding: 0 32rpx calc(48rpx + env(safe-area-inset-bottom));
+    /* 固定视口高度，滚动交给 hy-index-bar 内部 scroll-view（H5 扣除底部 tabBar 占位） */
+    display: flex;
+    flex-direction: column;
+    /* #ifdef H5  */
+    height: calc(100vh - 50px);
+    /* #endif */
+    /* #ifndef H5  */
+    height: 100vh;
+    /* #endif */
+
+    padding: 0 32rpx;
     box-sizing: border-box;
-    background-color: #f0f9ff;
+
+    /* 索引提示气泡跟随主题色（组件 scss 全量走 CSS 变量 token，页面覆盖即可生效） */
+    --hy-index-bar-toast-background: var(--hy-theme-color);
+
+    /* 侧边索引栏：白色胶囊悬浮容器（组件 styleIsolation 为 shared，页面样式可穿透） */
+    :deep(.hy-index-bar__index--list) {
+        padding: 12rpx 6rpx;
+        background: rgba(255, 255, 255, 0.85);
+        border-radius: 32rpx;
+        box-shadow: 0 4rpx 20rpx rgb(14 165 233 / 0.14);
+        z-index: 999999;
+    }
+
+    /* 字母行距拉开，触控热区更舒适 */
+    :deep(.hy-index-bar__index--list__item) {
+        margin: 6rpx 0;
+    }
+
+    /* 激活圆点浮起阴影，与白字蓝底配合 */
+    :deep(.hy-index-bar__index--list__item.is-active) {
+        box-shadow: 0 2rpx 12rpx rgba($hy-primary, 0.45);
+    }
 
     &__stat {
         display: flex;
@@ -205,20 +306,6 @@ const onEmptyClick = () => {
             gap: 12rpx;
         }
 
-        &--map {
-            display: flex;
-            align-items: center;
-            gap: 8rpx;
-            padding: 12rpx 24rpx;
-            background: rgba(14, 165, 233, 0.08);
-            border-radius: 24rpx;
-        }
-
-        &--map-text {
-            font-size: 24rpx;
-            color: #0ea5e9;
-        }
-
         &--num {
             font-size: 40rpx;
             font-weight: 700;
@@ -229,6 +316,12 @@ const onEmptyClick = () => {
             font-size: 24rpx;
             color: #64748b;
         }
+    }
+
+    &__body {
+        flex: 1;
+        /* 允许 flex 压缩，索引栏内部 scroll-view 才能正确滚动 */
+        min-height: 0;
     }
 
     &__loading {
@@ -248,14 +341,6 @@ const onEmptyClick = () => {
         font-size: 28rpx;
         font-weight: 600;
         color: #0c4a6e;
-    }
-
-    &__role {
-        padding: 2rpx 12rpx;
-        font-size: 20rpx;
-        color: #0ea5e9;
-        background: rgba(14, 165, 233, 0.1);
-        border-radius: 12rpx;
     }
 }
 </style>

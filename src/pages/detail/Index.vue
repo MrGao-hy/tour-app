@@ -4,9 +4,12 @@ import { onLoad } from '@dcloudio/uni-app';
 import { useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getDailyDetailApi } from '@/api/module/daily';
 import type { IDailyShare } from '@/api/types';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
-import { hasVideoSaveAbility, saveImageToAlbum, saveVideoToAlbum } from '@/utils/media-save';
+import { useToolsStore, useUserStore } from '@/store';
+import {
+    hasVideoSaveAbility,
+    saveImageToAlbum,
+    saveVideoToAlbum,
+} from '@/utils/media-save';
 
 definePage({
     style: {
@@ -19,6 +22,7 @@ definePage({
 
 const toast = useToast();
 const message = useMessage();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const share = ref<IDailyShare | null>(null);
@@ -32,9 +36,9 @@ const showVideoSave = hasVideoSaveAbility();
 const files = computed(() => share.value?.files ?? []);
 const isVideo = computed(() => files.value[0]?.fileType === 'video');
 const imageUrls = computed(() =>
-    files.value.filter(f => f.fileType === 'image').map(f => resolveFileUrl(f.url))
+    files.value.filter(f => f.fileType === 'image')
 );
-const avatarUrl = computed(() => resolveFileUrl(share.value?.avatar?.url));
+const avatarUrl = computed(() => share.value?.avatar?.url ?? '');
 
 const canDelete = computed(() => {
     if (!share.value || !userStore.isLogin) return false;
@@ -61,13 +65,13 @@ const loadDetail = async (id: string) => {
     }
 };
 
-const onSwiperChange = (e: { detail: { current: number } }) => {
-    currentFile.value = e.detail.current;
-};
-
-const previewImage = () => {
+/** 点击轮播图预览大图（hy-swiper click 自带索引） */
+const previewImage = (index?: number) => {
     if (!imageUrls.value.length) return;
-    uni.previewImage({ urls: imageUrls.value, current: currentFile.value });
+    uni.previewImage({
+        urls: imageUrls.value.map(i => i.url),
+        current: index ?? currentFile.value,
+    });
 };
 
 const handleDelete = () => {
@@ -84,7 +88,8 @@ const handleDelete = () => {
                 toast.success('已删除');
                 setTimeout(() => {
                     uni.navigateBack({
-                        fail: () => uni.switchTab({ url: '/pages/index/Index' }),
+                        fail: () =>
+                            uni.switchTab({ url: '/pages/index/Index' }),
                     });
                 }, 500);
             } catch {
@@ -102,7 +107,7 @@ const goHome = () => {
 const handleSave = async () => {
     if (!share.value || savingMedia.value) return;
     if (isVideo.value) {
-        const videoUrl = resolveFileUrl(files.value[0]?.url);
+        const videoUrl = files.value[0]?.url ?? '';
         if (!videoUrl) return;
         savingMedia.value = true;
         try {
@@ -116,7 +121,7 @@ const handleSave = async () => {
     if (!imageUrl) return;
     savingMedia.value = true;
     try {
-        await saveImageToAlbum(imageUrl);
+        await saveImageToAlbum(imageUrl.url);
     } finally {
         savingMedia.value = false;
     }
@@ -133,7 +138,12 @@ const goUserPage = () => {
     <view class="detail">
         <!-- 加载中 -->
         <view v-if="loading" class="detail__loading">
-            <hy-icon name="loading" color="#0EA5E9" size="28" is-rotate></hy-icon>
+            <hy-loading
+                text="加载中..."
+                mode="bars"
+                :color="toolsStore.themeColor"
+                direction="column"
+            ></hy-loading>
         </view>
 
         <template v-else-if="share">
@@ -143,7 +153,7 @@ const goUserPage = () => {
                     v-if="isVideo"
                     :id="`detail_video_${share.id}`"
                     class="detail__media--video"
-                    :src="resolveFileUrl(files[0]?.url)"
+                    :src="files[0]?.url"
                     :controls="true"
                     :show-center-play-btn="true"
                     object-fit="contain"
@@ -151,42 +161,37 @@ const goUserPage = () => {
                     play-strategy="1"
                 ></video>
 
-                <swiper
+                <hy-swiper
                     v-else-if="imageUrls.length"
                     class="detail__media--swiper"
-                    :current="currentFile"
+                    :list="imageUrls"
+                    v-model:current="currentFile"
                     :duration="250"
-                    @change="onSwiperChange"
+                    :autoplay="false"
+                    img-mode="aspectFit"
+                    height="62vh"
+                    :radius="0"
+                    bg-color="#0F172A"
+                    @click="previewImage"
                 >
-                    <swiper-item v-for="(url, index) in imageUrls" :key="index">
-                        <view class="detail__media--image" @tap="previewImage">
-                            <hy-image
-                                :src="url"
-                                width="100%"
-                                height="100%"
-                                mode="aspectFit"
-                                bg-color="#0F172A"
-                            ></hy-image>
+                    <!-- 自定义指示器：激活点拉长为白色胶囊 -->
+                    <template #indicator>
+                        <view
+                            v-if="imageUrls.length > 1"
+                            class="detail__media--indicator"
+                        >
+                            <view
+                                v-for="(url, index) in imageUrls"
+                                :key="index"
+                                class="detail__media--dot"
+                                :class="{
+                                    'detail__media--dot-active':
+                                        index === currentFile,
+                                }"
+                            ></view>
                         </view>
-                    </swiper-item>
-                </swiper>
-
-                <view v-else class="detail__media--none">
-                    <hy-empty :show="true" mode="content" description="该分享暂无文件"></hy-empty>
-                </view>
-
-                <!-- 多图指示器 -->
-                <view v-if="imageUrls.length > 1" class="detail__media--indicator">
-                    <view
-                        v-for="(url, index) in imageUrls"
-                        :key="index"
-                        class="detail__media--dot"
-                        :class="{ 'detail__media--dot-active': index === currentFile }"
-                    ></view>
-                </view>
-                <view v-if="imageUrls.length > 1" class="detail__media--count">
-                    {{ currentFile + 1 }} / {{ imageUrls.length }}
-                </view>
+                    </template>
+                </hy-swiper>
             </view>
 
             <!-- 亮色信息卡片 -->
@@ -195,8 +200,12 @@ const goUserPage = () => {
                     <view class="detail__info--user" @tap="goUserPage">
                         <hy-avatar :src="avatarUrl" size="small"></hy-avatar>
                         <view class="detail__info--user-meta">
-                            <text class="detail__info--name">@{{ share.userName || '旅行者' }}</text>
-                            <text class="detail__info--time">发布于 {{ share.createTime }}</text>
+                            <text class="detail__info--name"
+                                >@{{ share.userName || '旅行者' }}</text
+                            >
+                            <text class="detail__info--time"
+                                >发布于 {{ share.createTime }}</text
+                            >
                         </view>
                     </view>
                     <view class="detail__info--ops">
@@ -205,50 +214,77 @@ const goUserPage = () => {
                             class="detail__info--save"
                             @tap="handleSave"
                         >
-                            <hy-icon name="download" color="#0EA5E9" size="20"></hy-icon>
-                            <text class="detail__info--save-text">{{ savingMedia ? '保存中' : '保存' }}</text>
+                            <hy-icon
+                                name="download"
+                                :color="toolsStore.themeColor"
+                                size="20"
+                            ></hy-icon>
+                            <text class="detail__info--save-text">{{
+                                savingMedia ? '保存中' : '保存'
+                            }}</text>
                         </view>
-                        <view v-if="canDelete" class="detail__info--delete" @tap="handleDelete">
-                            <hy-icon name="delete" color="#EF4444" size="20"></hy-icon>
+                        <view
+                            v-if="canDelete"
+                            class="detail__info--delete"
+                            @tap="handleDelete"
+                        >
+                            <hy-icon
+                                name="delete"
+                                color="#EF4444"
+                                size="20"
+                            ></hy-icon>
                             <text class="detail__info--delete-text">删除</text>
                         </view>
                     </view>
                 </view>
 
-                <text v-if="share.title" class="detail__info--title"># {{ share.title }}</text>
-                <text v-if="share.content" class="detail__info--content">{{ share.content }}</text>
+                <text v-if="share.title" class="detail__info--title"
+                    ># {{ share.title }}</text
+                >
+                <text v-if="share.content" class="detail__info--content">{{
+                    share.content
+                }}</text>
 
                 <view class="detail__info--stats">
-                    <text class="detail__info--stat">{{ files.length }} 个文件</text>
-                    <text v-if="imageUrls.length > 1" class="detail__info--stat">左右滑动查看</text>
+                    <text class="detail__info--stat"
+                        >{{ files.length }} 个文件</text
+                    >
+                    <text v-if="imageUrls.length > 1" class="detail__info--stat"
+                        >左右滑动查看</text
+                    >
                 </view>
             </view>
         </template>
 
         <!-- 加载失败/无数据 -->
         <view v-else class="detail__none">
-            <hy-empty :show="true" mode="content" description="动态不存在或已被删除"></hy-empty>
-            <hy-button
-                text="返回首页"
-                shape="circle"
-                color="#0EA5E9"
-                :custom-style="{ width: '280rpx', marginTop: '24rpx', border: 'none' }"
+            <hy-empty
+                :show="true"
+                mode="content"
+                :button="{ text: '返回首页', shape: 'circle' }"
                 @click="goHome"
-            ></hy-button>
+                description="动态不存在或已被删除"
+            ></hy-empty>
         </view>
     </view>
 </template>
 
 <style lang="scss" scoped>
 .detail {
-    min-height: 100vh;
-    background-color: #f0f9ff;
+    /* #ifdef H5  */
+    height: calc(100vh - 44px);
+    /* #endif */
+    /* #ifndef H5  */
+    height: 100vh;
+    /* #endif */
+    display: flex;
+    flex-direction: column;
 
     &__loading {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 80vh;
+        height: 100vh;
     }
 
     &__media {
@@ -257,7 +293,6 @@ const goUserPage = () => {
         background: #0f172a;
 
         &--video,
-        &--swiper,
         &--image {
             width: 100%;
             height: 100%;
@@ -312,7 +347,7 @@ const goUserPage = () => {
         display: flex;
         flex-direction: column;
         gap: 20rpx;
-        min-height: 38vh;
+        flex: 1;
         padding: 40rpx 32rpx calc(env(safe-area-inset-bottom) + 48rpx);
         margin-top: -32rpx;
         background: #fff;
@@ -358,13 +393,13 @@ const goUserPage = () => {
             align-items: center;
             gap: 8rpx;
             padding: 12rpx 24rpx;
-            background: rgba(14, 165, 233, 0.08);
+            background: rgba($hy-primary, 0.08);
             border-radius: 24rpx;
         }
 
         &--save-text {
             font-size: 24rpx;
-            color: #0ea5e9;
+            color: $hy-primary;
         }
 
         &--delete {

@@ -11,6 +11,30 @@ interface PublishOptions {
     onProgress?: (percent: number) => void;
 }
 
+/** 常见媒体 MIME → 扩展名映射（原始文件名缺失后缀时兜底） */
+const MIME_EXT_MAP: Record<string, string> = {
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/gif': '.gif',
+    'image/webp': '.webp',
+    'video/mp4': '.mp4',
+    'video/quicktime': '.mov',
+    'video/webm': '.webm',
+};
+
+/**
+ * 生成 multipart 文件名：优先使用原始文件名，无后缀时按 Blob MIME 补全，
+ * 避免后端因拿不到扩展名而将文件存储为 .bin
+ */
+function ensureFileName(name: string | undefined, blob: Blob, index: number): string {
+    if (name && /\.[a-zA-Z0-9]+$/.test(name)) {
+        return name;
+    }
+    const mime = blob.type?.split(';')[0];
+    const ext = mime ? MIME_EXT_MAP[mime] || '' : '';
+    return `${name || `file_${Date.now()}_${index}`}${ext}`;
+}
+
 /** 解析后端 Result 响应 */
 function parseResult(text: string): { code: number; message: string; data: IDailyShare } {
     try {
@@ -47,11 +71,10 @@ function publishByFormData({ files, title, content, onProgress }: PublishOptions
         const form = new FormData();
 
         Promise.all(
-            files.map(async item => {
+            files.map(async (item, index) => {
                 // blob: 地址需还原为 Blob 对象后再入表单
                 const blob = await (await fetch(item.url)).blob();
-                const name = item.name || `file_${Date.now()}`;
-                form.append('file', blob, name);
+                form.append('file', blob, ensureFileName(item.name, blob, index));
             })
         )
             .then(() => {

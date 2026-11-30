@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import { DateModeEnum, useToast } from '@hy-app/ui';
+import { DateModeEnum, IconConfig, useToast } from '@hy-app/ui';
 import { editUserInfoApi, uploadAvatarApi } from '@/api/module/user';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore, useUserStore } from '@/store';
 
 definePage({
     style: {
@@ -16,6 +15,7 @@ definePage({
 });
 
 const toast = useToast();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const saving = ref(false);
@@ -55,10 +55,7 @@ const rules: Record<string, FieldRule> = {
     },
 };
 
-/** 头像地址（换头像后随 store 刷新） */
-const avatarUrl = computed(() =>
-    resolveFileUrl(userStore.userInfo?.avatar?.url)
-);
+const avatarUrl = computed(() => userStore.userInfo?.avatar?.url ?? '');
 
 /** 更换头像（上传后端自动绑定 avatarFileId，无需随表单提交） */
 const changeAvatar = () => {
@@ -87,8 +84,8 @@ const INPUT_STYLE = {
 
 /** 性别选项：1 男 / 0 女 */
 const SEX_OPTIONS = [
-    { value: '1', label: '男', color: '#0EA5E9' },
-    { value: '0', label: '女', color: '#EC4899' },
+    { value: '1', label: '男', icon: IconConfig.MALE, color: toolsStore.themeColor },
+    { value: '0', label: '女', icon: IconConfig.FEMALE, color: '#EC4899' },
 ];
 
 /** 学历选项（action-sheet 选择，避免手输错误） */
@@ -179,14 +176,27 @@ const showRegionPicker = ref(false);
 const regionLoading = ref(false);
 const regionOptions = ref<RegionOption[]>([]);
 
+/** hy-cascader v-model 结构：value/label 存名称，与 options 一致，用于打开时回显定位 */
+const regionValue = ref<{ value: string[]; label: string[] }>({
+    value: [],
+    label: [],
+});
+
 /** 所在地展示文本 */
 const regionText = computed(() =>
     [form.province, form.city, form.counties].filter(Boolean).join(' ')
 );
 
+/** 打开选择器前，把表单已有值写入 v-model，实现回显定位（缺市/区的旧数据自动停在上一级） */
+const syncRegionValue = () => {
+    const names = [form.province, form.city, form.counties].filter(Boolean);
+    regionValue.value = { value: names, label: names };
+};
+
 /** 拉取省市区树：优先内存/本地缓存，均无则请求远程 JSON */
 const ensureRegionOptions = async () => {
     if (regionOptions.value.length) {
+        syncRegionValue();
         showRegionPicker.value = true;
         return;
     }
@@ -194,6 +204,7 @@ const ensureRegionOptions = async () => {
         RegionOption[] | null;
     if (cached && cached.length) {
         regionOptions.value = cached;
+        syncRegionValue();
         showRegionPicker.value = true;
         return;
     }
@@ -206,6 +217,7 @@ const ensureRegionOptions = async () => {
         } catch {
             /* 缓存超限不影响本次使用 */
         }
+        syncRegionValue();
         showRegionPicker.value = true;
     } catch {
         toast.warning('行政区划数据加载失败，请检查网络');
@@ -253,12 +265,20 @@ const fetchRegionTree = () =>
         trySource(0);
     });
 
-/** 级联确认：拆分省/市/县区 */
-const onRegionConfirm = (payload: { label: string[] }) => {
+/** 级联确认：拆分省/市/县区，并同步 v-model 供下次打开定位 */
+const onRegionConfirm = (payload: {
+    value: (string | number)[];
+    label: string[];
+}) => {
     const [province = '', city = '', counties = ''] = payload.label;
     form.province = province;
     form.city = city;
     form.counties = counties;
+    // options 的 value 恒为名称字符串，组件通用类型为 string | number，此处收窄
+    regionValue.value = {
+        value: payload.value as string[],
+        label: payload.label,
+    };
 };
 
 const submit = async () => {
@@ -330,7 +350,6 @@ const submit = async () => {
                         v-model="form.signature"
                         placeholder="介绍一下自己吧"
                         count
-                        auto-height
                         :custom-style="INPUT_STYLE"
                     ></hy-textarea>
                 </hy-form-item>
@@ -360,7 +379,7 @@ const submit = async () => {
                             @tap="onSelectSex(opt.value)"
                         >
                             <hy-icon
-                                name="people"
+                                :name="opt.icon"
                                 :color="
                                     form.sex === opt.value
                                         ? '#ffffff'
@@ -545,6 +564,7 @@ const submit = async () => {
 
         <!-- 省市区级联选择（china-division 官方 JSON 数据） -->
         <hy-cascader
+            v-model="regionValue"
             v-model:show="showRegionPicker"
             :options="regionOptions"
             title="选择所在地"
@@ -556,7 +576,7 @@ const submit = async () => {
             <hy-button
                 text="保存"
                 shape="circle"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 :loading="saving"
                 :custom-style="{
                     width: '100%',
@@ -571,10 +591,8 @@ const submit = async () => {
 
 <style lang="scss" scoped>
 .edit {
-    min-height: 100vh;
     padding: 32rpx 32rpx calc(160rpx + env(safe-area-inset-bottom));
     box-sizing: border-box;
-    background-color: #f0f9ff;
 
     /* 分组头部文字（flex 布局由 hy-flex 承担） */
     &__group--title {
@@ -582,7 +600,6 @@ const submit = async () => {
         padding-left: 20rpx;
         font-size: 28rpx;
         font-weight: 700;
-        color: #0c4a6e;
 
         /* 主色渐变锚点条 */
         &::before {
@@ -593,7 +610,7 @@ const submit = async () => {
             width: 8rpx;
             height: 28rpx;
             border-radius: 4rpx;
-            background: linear-gradient(180deg, #0ea5e9, #38bdf8);
+            background: $hy-primary;
             transform: translateY(-50%);
         }
     }
@@ -620,7 +637,7 @@ const submit = async () => {
             padding: 8rpx;
             background: #ffffff;
             border-radius: 50%;
-            box-shadow: 0 12rpx 32rpx rgba(14, 165, 233, 0.25);
+            box-shadow: 0 12rpx 32rpx rgba($hy-primary, 0.25);
         }
 
         &--badge {
@@ -632,7 +649,7 @@ const submit = async () => {
             justify-content: center;
             width: 44rpx;
             height: 44rpx;
-            background: #0ea5e9;
+            background: $hy-primary;
             border: 4rpx solid #ffffff;
             border-radius: 50%;
         }
@@ -652,7 +669,7 @@ const submit = async () => {
         padding: 20rpx 24rpx;
         font-size: 28rpx;
         color: #0c4a6e;
-        background: #f0f9ff;
+        background: $hy-background;
         border-radius: 16rpx;
 
         &:active {
@@ -676,7 +693,7 @@ const submit = async () => {
             padding: 0 32rpx;
             font-size: 26rpx;
             color: #475569;
-            background: #f0f9ff;
+            background: $hy-background;
             border: 2rpx solid #bae6fd;
             border-radius: 40rpx;
             transition: all 0.2s ease;
@@ -684,7 +701,7 @@ const submit = async () => {
             &-on {
                 color: #ffffff;
                 font-weight: 600;
-                box-shadow: 0 8rpx 20rpx rgba(14, 165, 233, 0.3);
+                box-shadow: 0 8rpx 20rpx rgba($hy-primary, 0.3);
             }
         }
 
@@ -705,7 +722,7 @@ const submit = async () => {
         background: linear-gradient(
             180deg,
             rgba(240, 249, 255, 0),
-            #f0f9ff 40%
+            $hy-background 40%
         );
     }
 }

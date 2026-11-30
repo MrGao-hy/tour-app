@@ -5,17 +5,17 @@ import { useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getUserDailyApi } from '@/api/module/daily';
 import { uploadAvatarApi } from '@/api/module/user';
 import type { IDailyShare } from '@/api/types';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore, useUserStore } from '@/store';
 
 definePage({
     style: {
-        navigationStyle: 'custom'
+        navigationStyle: 'custom',
     },
 });
 
 const toast = useToast();
 const message = useMessage();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const PAGE_SIZE = 12;
@@ -26,17 +26,12 @@ const pages = ref(1);
 const total = ref(0);
 const loadingMore = ref(false);
 
-const roleLabel = computed(() => {
-    const roles = userStore.userInfo?.roles ?? [];
-    return roles.map(r => r.label).join(' / ');
-});
-
-const avatarUrl = computed(() => resolveFileUrl(userStore.userInfo?.avatar?.url));
+const avatarUrl = computed(() => userStore.userInfo?.avatar?.url ?? '');
 
 const coverOf = (share: IDailyShare) => {
     const first = share.files?.[0];
-    if (first) return resolveFileUrl(first.url);
-    return resolveFileUrl(share.shareUrl);
+    if (first) return first.url ?? '';
+    return share.shareUrl ?? '';
 };
 
 const loadShares = async (reset = true) => {
@@ -54,7 +49,9 @@ const loadShares = async (reset = true) => {
     }
     try {
         const data = await getUserDailyApi(targetPage, PAGE_SIZE);
-        shares.value = reset ? (data.records ?? []) : shares.value.concat(data.records ?? []);
+        shares.value = reset
+            ? (data.records ?? [])
+            : shares.value.concat(data.records ?? []);
         pageNo.value = data.current || targetPage;
         pages.value = data.pages || 1;
         total.value = data.total ?? shares.value.length;
@@ -104,7 +101,9 @@ const removeShare = (share: IDailyShare) => {
         confirm: async () => {
             try {
                 await deleteShareApi(share.id);
-                shares.value = shares.value.filter(item => item.id !== share.id);
+                shares.value = shares.value.filter(
+                    item => item.id !== share.id
+                );
                 total.value = Math.max(0, total.value - 1);
                 toast.success('已删除');
             } catch {
@@ -132,6 +131,13 @@ const goProfileEdit = () => {
     uni.navigateTo({ url: '/pages/profile-edit/Index' });
 };
 
+/** 进入个人主页（同用户详情页，展示资料与日常） */
+const goUserDetail = () => {
+    const id = userStore.userInfo?.id;
+    if (!id) return;
+    uni.navigateTo({ url: `/pages/user/Index?id=${id}` });
+};
+
 /** 修改密码（独立页面，含强度检测） */
 const goPasswordPage = () => {
     uni.navigateTo({ url: '/pages/password/Index' });
@@ -155,24 +161,18 @@ const goPublish = () => {
     <view class="mine">
         <!-- 未登录 -->
         <view v-if="!userStore.isLogin" class="mine__guest">
-            <view class="mine__guest--icon">
-                <hy-icon name="mine" color="#94A3B8" size="60"></hy-icon>
-            </view>
-            <text class="mine__guest--text">登录后可发布与管理你的日常</text>
-            <hy-button
-                text="去登录"
-                shape="circle"
-                color="#0EA5E9"
-                :custom-style="{ width: '320rpx', marginTop: '40rpx', border: 'none' }"
+            <hy-empty
+                description="登录后可发布与管理你的日常"
+                :button="{ text: '去登录', shape: 'circle' }"
                 @click="goLogin"
-            ></hy-button>
+            ></hy-empty>
         </view>
 
         <!-- 已登录 -->
         <template v-else>
-            <!-- 个人信息卡片 -->
-            <view class="mine__profile">
-                <view class="mine__avatar" @tap="changeAvatar">
+            <!-- 个人信息卡片（点击进入个人主页；头像/编辑按钮 stop 阻断冒泡） -->
+            <view class="mine__profile" @tap="goUserDetail">
+                <view class="mine__avatar" @tap.stop="changeAvatar">
                     <hy-avatar :src="avatarUrl" size="large"></hy-avatar>
                     <view class="mine__avatar--edit">
                         <hy-icon name="camera" color="#fff" size="12"></hy-icon>
@@ -180,11 +180,26 @@ const goPublish = () => {
                 </view>
                 <view class="mine__profile--info">
                     <view class="mine__profile--name-row">
-                        <text class="mine__profile--name">{{ userStore.userInfo?.name || userStore.userInfo?.userName || '旅行者' }}</text>
-                        <text v-if="roleLabel" class="mine__profile--role">{{ roleLabel }}</text>
+                        <view
+                            @tap.stop="goProfileEdit"
+                            style="display: flex; gap: 5px"
+                        >
+                            <text class="mine__profile--name">{{
+                                userStore.userInfo?.name ||
+                                userStore.userInfo?.userName ||
+                                '旅行者'
+                            }}</text>
+                            <hy-icon name="write" size="18" bold></hy-icon>
+                        </view>
+                        <role-tag :roles="userStore.userInfo?.roles"></role-tag>
                     </view>
-                    <text class="mine__profile--signature">{{ userStore.userInfo?.signature || '这个人很懒，什么都没留下' }}</text>
-                    <text class="mine__profile--meta">账号：{{ userStore.userInfo?.userName }}</text>
+                    <text class="mine__profile--signature">{{
+                        userStore.userInfo?.signature ||
+                        '这个人很懒，什么都没留下'
+                    }}</text>
+                    <text class="mine__profile--meta"
+                        >账号：{{ userStore.userInfo?.userName }}</text
+                    >
                 </view>
             </view>
 
@@ -197,12 +212,17 @@ const goPublish = () => {
             <!-- 日记横滑列表（hy-scroll-list：滑到最右自动加载下一页，自带滑动指示器） -->
             <hy-scroll-list
                 v-if="shares.length"
-                indicator-active-color="#0EA5E9"
+                :indicator-active-color="toolsStore.themeColor"
                 :indicator="false"
                 @scroll-right="loadShares(false)"
             >
                 <view class="mine__grid--track">
-                    <view v-for="share in shares" :key="share.id" class="mine__grid--item" @tap="goDetail(share)">
+                    <view
+                        v-for="share in shares"
+                        :key="share.id"
+                        class="mine__grid--item"
+                        @tap="goDetail(share)"
+                    >
                         <hy-image
                             :src="coverOf(share)"
                             width="100%"
@@ -212,14 +232,30 @@ const goPublish = () => {
                             radius="16"
                         ></hy-image>
                         <!-- 视频标识 -->
-                        <view v-if="share.files?.[0]?.fileType === 'video'" class="mine__grid--video-tag">
-                            <hy-icon name="right" color="#fff" size="10"></hy-icon>
+                        <view
+                            v-if="share.files?.[0]?.fileType === 'video'"
+                            class="mine__grid--video-tag"
+                        >
+                            <hy-icon
+                                name="right"
+                                color="#fff"
+                                size="10"
+                            ></hy-icon>
                         </view>
                         <!-- 删除按钮 -->
-                        <view class="mine__grid--delete" @tap.stop="removeShare(share)">
-                            <hy-icon name="close" color="#fff" size="10"></hy-icon>
+                        <view
+                            class="mine__grid--delete"
+                            @tap.stop="removeShare(share)"
+                        >
+                            <hy-icon
+                                name="close"
+                                color="#fff"
+                                size="10"
+                            ></hy-icon>
                         </view>
-                        <text class="mine__grid--title">{{ share.title || '无标题' }}</text>
+                        <text class="mine__grid--title">{{
+                            share.title || '无标题'
+                        }}</text>
                     </view>
                 </view>
             </hy-scroll-list>
@@ -235,7 +271,7 @@ const goPublish = () => {
                 v-if="loadingMore"
                 text="加载中..."
                 mode="spinner"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 text-color="#94A3B8"
                 :text-size="11"
                 :custom-style="{ padding: '32rpx 0' }"
@@ -250,22 +286,10 @@ const goPublish = () => {
             >
                 <hy-cell clickable :border="false">
                     <hy-cell-item
-                        title="编辑资料"
-                        :icon="{ name: 'write', color: '#64748B' }"
-                        name="profile"
-                        @click="goProfileEdit"
-                    ></hy-cell-item>
-                    <hy-cell-item
                         title="修改密码"
                         :icon="{ name: 'lock', color: '#64748B' }"
                         name="password"
                         @click="goPasswordPage"
-                    ></hy-cell-item>
-                    <hy-cell-item
-                        title="旅行者分布"
-                        :icon="{ name: 'location', color: '#64748B' }"
-                        name="region"
-                        @click="goRegionMap"
                     ></hy-cell-item>
                     <hy-cell-item
                         name="logout"
@@ -290,17 +314,20 @@ const goPublish = () => {
                 icon-color="#ffffff"
                 @click="goPublish"
             ></hy-float-button>
-
         </template>
     </view>
 </template>
 
 <style lang="scss" scoped>
 .mine {
-    min-height: 100vh;
     padding: 32rpx;
     box-sizing: border-box;
-    background-color: #f0f9ff;
+    /* #ifdef H5  */
+    height: calc(100vh - 50px);
+    /* #endif */
+    /* #ifndef H5  */
+    height: 100vh;
+    /* #endif */
 
     &__guest {
         display: flex;
@@ -316,7 +343,7 @@ const goPublish = () => {
             width: 160rpx;
             height: 160rpx;
             margin-bottom: 32rpx;
-            background: rgba(14, 165, 233, 0.1);
+            background: rgba($hy-primary, 0.1);
             border-radius: 50%;
         }
 
@@ -333,7 +360,7 @@ const goPublish = () => {
         padding: 40rpx 24rpx;
         background: #fff;
         border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
 
         &--info {
             display: flex;
@@ -352,14 +379,6 @@ const goPublish = () => {
             font-size: 34rpx;
             font-weight: 700;
             color: #0c4a6e;
-        }
-
-        &--role {
-            padding: 4rpx 16rpx;
-            font-size: 20rpx;
-            color: #0ea5e9;
-            background: rgba(14, 165, 233, 0.1);
-            border-radius: 16rpx;
         }
 
         &--signature {
@@ -385,7 +404,7 @@ const goPublish = () => {
             justify-content: center;
             width: 40rpx;
             height: 40rpx;
-            background: #0ea5e9;
+            background: $hy-primary;
             border: 4rpx solid #fff;
             border-radius: 50%;
             box-sizing: content-box;

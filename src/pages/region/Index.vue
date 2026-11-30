@@ -8,8 +8,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import UniEcharts from 'uni-echarts';
 import { provideEcharts } from 'uni-echarts/shared';
 import type { IUser } from '@/api/types';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore, useUserStore } from '@/store';
 import {
     fetchRegionStats,
     groupUsersByCity,
@@ -33,6 +32,7 @@ definePage({
     },
 });
 
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 const stats = ref<IRegionStats | null>(null);
@@ -64,8 +64,14 @@ interface IUniEchartsInstance {
 }
 const chartRef = ref<IUniEchartsInstance | null>(null);
 
-/** DataV GeoJSON（官方维护，省/市名全称与用户 province、city 字段一致） */
+/** DataV GeoJSON 兜底源（官方维护，省/市名全称与用户 province、city 字段一致） */
 const GEO_JSON_BASE = 'https://geo.datav.aliyun.com/areas_v3/bound';
+/** 本地静态 GeoJSON（src/static/geo，随站点部署；H5 同源加载不依赖外网） */
+const LOCAL_GEO_BASE = `${import.meta.env.BASE_URL}static/geo`;
+/** 同源反代 DataV 源（dev 走 vite proxy，生产走 nginx /geo-api/；未本地化的市县级走此层） */
+const PROXY_GEO_BASE = '/geo-api';
+/** GeoJSON storage 缓存 key 前缀（市级远程加载成功后缓存，命中免重复拉取） */
+const GEO_CACHE_PREFIX = 'region-geo-v1-';
 const MAP_REGISTER_NAME = 'china';
 let geoRegistered = false;
 /** 已注册地图名缓存（省级 GeoJSON 只拉一次） */
@@ -107,7 +113,7 @@ const currentLevelName = computed(() => {
     return drilledCity.value?.name ?? '';
 });
 
-const avatarOf = (user: IUser) => resolveFileUrl(user.avatar?.url);
+const avatarOf = (user: IUser) => user.avatar?.url ?? '';
 const displayNameOf = (user: IUser) => user.name || user.userName || '旅行者';
 const signatureOf = (user: IUser) => {
     const text = user.signature || '这个人很懒，什么都没留下';
@@ -132,7 +138,7 @@ const loadStats = async () => {
     }
 };
 
-/** 请求 GeoJSON（DataV 源，校验 features 结构） */
+/** 请求 GeoJSON（校验 HTTP 状态与 features 结构，拦截网关错误页/XML） */
 const requestGeoJson = (url: string) =>
     new Promise<object>((resolve, reject) => {
         uni.request({
@@ -140,6 +146,10 @@ const requestGeoJson = (url: string) =>
             method: 'GET',
             timeout: 15000,
             success: res => {
+                if (res.statusCode !== 200) {
+                    reject(new Error(`geojson http ${res.statusCode}`));
+                    return;
+                }
                 const data = res.data as { features?: unknown[] } | undefined;
                 if (data && Array.isArray(data.features)) resolve(data);
                 else reject(new Error('invalid geojson'));
@@ -148,12 +158,41 @@ const requestGeoJson = (url: string) =>
         });
     });
 
-/** 拉取并注册全国地图 GeoJSON（官方源单源，失败可重试） */
+/** 拉取 GeoJSON 多级兜底：
+ *  H5：本地静态 → 同源反代 /geo-api → DataV 直连；
+ *  非 H5：同源反代（域名已在小程序后台白名单）→ DataV 直连。
+ *  任一来源成功后写入 storage 缓存，下次命中零网络请求 */
+const fetchGeoJson = (adcode: number | string): Promise<object> => {
+    const cacheKey = `${GEO_CACHE_PREFIX}${adcode}`;
+    const cached = uni.getStorageSync(cacheKey);
+    if (cached) return Promise.resolve(cached);
+    let data: Promise<object>;
+    // #ifdef H5
+    data = requestGeoJson(`${LOCAL_GEO_BASE}/${adcode}_full.json`)
+        .catch(() => requestGeoJson(`${PROXY_GEO_BASE}/${adcode}_full.json`))
+        .catch(() => requestGeoJson(`${GEO_JSON_BASE}/${adcode}_full.json`));
+    // #endif
+    // #ifndef H5
+    data = requestGeoJson(`${PROXY_GEO_BASE}/${adcode}_full.json`).catch(() =>
+        requestGeoJson(`${GEO_JSON_BASE}/${adcode}_full.json`)
+    );
+    // #endif
+    return data.then(res => {
+        try {
+            uni.setStorageSync(cacheKey, res);
+        } catch {
+            /* storage 容量超限/受限时放弃缓存 */
+        }
+        return res;
+    });
+};
+
+/** 拉取并注册全国地图 GeoJSON（本地源优先、DataV 兜底，失败可重试） */
 const ensureGeoJson = async () => {
     if (geoRegistered) return;
     geoLoading.value = true;
     try {
-        const data = await requestGeoJson(`${GEO_JSON_BASE}/100000_full.json`);
+        const data = await fetchGeoJson(100000);
         echarts.registerMap(MAP_REGISTER_NAME, data as never);
         chinaGeoFeatures = (data as { features?: IGeoJsonFeature[] }).features ?? [];
         geoRegistered = true;
@@ -175,7 +214,7 @@ const registerDrillMap = async (adcode: number | string) => {
     if (registeredMaps.has(mapName)) return { mapName, features: null };
     geoLoading.value = true;
     try {
-        const data = await requestGeoJson(`${GEO_JSON_BASE}/${adcode}_full.json`);
+        const data = await fetchGeoJson(adcode);
         echarts.registerMap(mapName, data as never);
         registeredMaps.add(mapName);
         return {
@@ -266,7 +305,7 @@ const buildMapOption = () => {
             text: [`${max} 人`, '0 人'],
             textStyle: { color: '#64748B', fontSize: 10 },
             inRange: {
-                color: ['#BAE6FD', '#7DD3FC', '#38BDF8', '#0EA5E9', '#0284C7'],
+                color: ['#BAE6FD', '#7DD3FC', '#38BDF8', toolsStore.themeColor, '#0284C7'],
             },
         },
         series: [
@@ -431,7 +470,7 @@ onLoad(() => {
                     <hy-loading
                         show
                         mode="circle"
-                        color="#0EA5E9"
+                        :color="toolsStore.themeColor"
                         text="地图数据加载中..."
                         :text-size="14"
                         text-color="#94A3B8"
@@ -444,7 +483,7 @@ onLoad(() => {
                         text="重新加载"
                         size="small"
                         shape="circle"
-                        color="#0EA5E9"
+                        :color="toolsStore.themeColor"
                         :custom-style="{ marginTop: '20rpx', border: 'none', paddingLeft: '40rpx', paddingRight: '40rpx' }"
                         @click="retryGeo"
                     ></hy-button>
@@ -454,7 +493,7 @@ onLoad(() => {
                     <view class="region__map--nav">
                         <template v-if="mapLevel !== 'china'">
                             <view class="region__map--back" @tap="backToLevel('china')">
-                                <hy-icon name="left" color="#0EA5E9" size="14"></hy-icon>
+                                <hy-icon name="left" :color="toolsStore.themeColor" size="14"></hy-icon>
                                 <text>全国</text>
                             </view>
                             <text class="region__map--nav-sep">/</text>
@@ -487,12 +526,12 @@ onLoad(() => {
                                 <hy-icon name="minus" color="#0C4A6E" size="18"></hy-icon>
                             </view>
                             <view class="region__map--zoom-btn" @tap="resetZoom">
-                                <hy-icon name="home" color="#0EA5E9" size="16"></hy-icon>
+                                <hy-icon name="home" :color="toolsStore.themeColor" size="16"></hy-icon>
                             </view>
                         </view>
                     </view>
                     <view class="region__map--hint">
-                        <hy-icon name="location" color="#0EA5E9" size="14"></hy-icon>
+                        <hy-icon name="location" :color="toolsStore.themeColor" size="14"></hy-icon>
                         <text>{{ mapLevel === 'china' ? '点击省份下钻 · 支持拖动缩放' : mapLevel === 'province' ? '点击城市查看区县分布' : '点击区县查看当地旅行者' }}</text>
                     </view>
                 </template>
@@ -528,7 +567,7 @@ onLoad(() => {
                 <hy-loading
                     show
                     mode="circle"
-                    color="#0EA5E9"
+                    :color="toolsStore.themeColor"
                     text="加载中..."
                     :text-size="14"
                     text-color="#94A3B8"
@@ -555,7 +594,7 @@ onLoad(() => {
             >
                 <view v-if="sheetGroup" class="region__sheet">
                     <view class="region__sheet--head">
-                        <hy-icon name="location" color="#0EA5E9" size="18"></hy-icon>
+                        <hy-icon name="location" :color="toolsStore.themeColor" size="18"></hy-icon>
                         <text class="region__sheet--title">{{ shortNameOf(sheetGroup) }} · {{ sheetGroup.count }} 位旅行者</text>
                     </view>
                     <scroll-view scroll-y class="region__sheet--body">
@@ -591,10 +630,9 @@ onLoad(() => {
 
 <style lang="scss" scoped>
 .region {
-    min-height: 100vh;
     padding: 24rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
     box-sizing: border-box;
-    background-color: #f0f9ff;
+    background-color: $hy-background;
 
     &__stat {
         display: flex;
@@ -604,7 +642,7 @@ onLoad(() => {
         margin-bottom: 24rpx;
         background: #fff;
         border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
 
         &--item {
             display: flex;
@@ -631,7 +669,7 @@ onLoad(() => {
         margin-bottom: 24rpx;
         background: #fff;
         border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
 
         &--nav {
             display: flex;
@@ -645,12 +683,12 @@ onLoad(() => {
             align-items: center;
             gap: 4rpx;
             padding: 8rpx 20rpx;
-            background: #f0f9ff;
+            background: $hy-background;
             border-radius: 999rpx;
 
             text {
                 font-size: 24rpx;
-                color: #0ea5e9;
+                color: $hy-primary;
             }
 
             &:active {
@@ -693,10 +731,10 @@ onLoad(() => {
             height: 60rpx;
             background: rgba(255, 255, 255, 0.95);
             border-radius: 16rpx;
-            box-shadow: 0 4rpx 20rpx rgba(14, 165, 233, 0.18);
+            box-shadow: 0 4rpx 20rpx rgba($hy-primary, 0.18);
 
             &:active {
-                background: #f0f9ff;
+                background: $hy-background;
             }
         }
 
@@ -733,7 +771,7 @@ onLoad(() => {
         padding: 32rpx 24rpx;
         background: #fff;
         border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
+        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
 
         &--title {
             display: flex;
@@ -786,7 +824,7 @@ onLoad(() => {
 
         &--bar {
             height: 100%;
-            background: linear-gradient(90deg, #7dd3fc, #0ea5e9);
+            background: linear-gradient(90deg, #7dd3fc, $hy-primary);
             border-radius: 12rpx;
         }
 
@@ -794,7 +832,7 @@ onLoad(() => {
             min-width: 72rpx;
             font-size: 24rpx;
             font-weight: 600;
-            color: #0ea5e9;
+            color: $hy-primary;
             text-align: right;
         }
     }
@@ -856,7 +894,7 @@ onLoad(() => {
             border-radius: 20rpx;
 
             &:active {
-                background: #f0f9ff;
+                background: $hy-background;
             }
         }
 

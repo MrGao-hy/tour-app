@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useToast } from '@hy-app/ui';
 import { changePasswordApi } from '@/api/module/user';
-import { useUserStore } from '@/store';
+import { useToolsStore, useUserStore } from '@/store';
 
 definePage({
     style: {
@@ -14,6 +14,7 @@ definePage({
 });
 
 const toast = useToast();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 
 /** 输入框统一样式：浅天蓝底 + 88rpx 触摸高度 + 圆角（Soft UI 规范） */
@@ -47,7 +48,9 @@ const RULES = [
     { label: '特殊符号', test: (p: string) => /[^a-zA-Z0-9]/.test(p) },
 ];
 
-const passedCount = computed(() => RULES.filter(r => r.test(newPwd.value)).length);
+const passedCount = computed(
+    () => RULES.filter(r => r.test(newPwd.value)).length
+);
 
 /** 强度：-1 未输入 / 0 弱 / 1 中 / 2 强 */
 const strength = computed(() => {
@@ -99,14 +102,22 @@ const submit = async () => {
 
 <template>
     <view class="pwd">
-        <view class="pwd__card">
+        <hy-card
+            :border-radius="14"
+            box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+            margin="0"
+            padding="36rpx 24rpx"
+            :show-foot="false"
+        >
             <!-- 信任锚点头部 -->
             <view class="pwd__hero">
                 <view class="pwd__hero--badge">
                     <hy-icon name="lock" color="#ffffff" size="24"></hy-icon>
                 </view>
                 <text class="pwd__hero--title">账户安全</text>
-                <text class="pwd__hero--desc">定期更新密码有助于保护账号安全</text>
+                <text class="pwd__hero--desc"
+                    >定期更新密码有助于保护账号安全</text
+                >
             </view>
             <view class="pwd__field">
                 <text class="pwd__field--label">原密码</text>
@@ -169,7 +180,9 @@ const submit = async () => {
                         :class="{ 'pwd__rules--item-on': rule.test(newPwd) }"
                     >
                         <hy-icon
-                            :name="rule.test(newPwd) ? 'check-circle' : 'circle'"
+                            :name="
+                                rule.test(newPwd) ? 'check-circle' : 'circle'
+                            "
                             :color="rule.test(newPwd) ? '#22C55E' : '#CBD5E1'"
                             size="12"
                         ></hy-icon>
@@ -196,23 +209,30 @@ const submit = async () => {
                     v-if="confirmMismatch"
                     class="pwd__field--feedback pwd__field--feedback-err"
                 >
-                    <hy-icon name="close-circle" color="#EF4444" size="12"></hy-icon>
+                    <hy-icon
+                        name="close-circle"
+                        color="#EF4444"
+                        size="12"
+                    ></hy-icon>
                     <text>两次输入的密码不一致</text>
                 </view>
                 <view
                     v-else-if="confirmPwd"
                     class="pwd__field--feedback pwd__field--feedback-ok"
                 >
-                    <hy-icon name="check-circle" color="#22C55E" size="12"></hy-icon>
+                    <hy-icon
+                        name="check-circle"
+                        color="#22C55E"
+                        size="12"
+                    ></hy-icon>
                     <text>两次输入一致</text>
                 </view>
             </view>
-
-        </view>
+        </hy-card>
 
         <!-- 安全提示（图标 + 文字，浅蓝 info 条） -->
         <view class="pwd__notice">
-            <hy-icon name="info" color="#0EA5E9" size="14"></hy-icon>
+            <hy-icon name="info" :color="toolsStore.themeColor" size="14"></hy-icon>
             <text>修改成功后需使用新密码重新登录</text>
         </view>
 
@@ -221,7 +241,7 @@ const submit = async () => {
             <hy-button
                 text="确认修改"
                 shape="circle"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 :loading="submitting"
                 :custom-style="{
                     width: '100%',
@@ -236,19 +256,9 @@ const submit = async () => {
 
 <style lang="scss" scoped>
 .pwd {
-    min-height: 100vh;
-    padding: 32rpx;
-    /* 底部留出悬浮 CTA 高度，防遮挡 */
-    padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
+    padding: 32rpx 32rpx calc(160rpx + env(safe-area-inset-bottom));
     box-sizing: border-box;
-    background-color: #f0f9ff;
-
-    &__card {
-        padding: 36rpx 24rpx;
-        background: #ffffff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
-    }
+    background-color: $hy-background;
 
     /* 信任锚点头部 */
     &__hero {
@@ -264,9 +274,9 @@ const submit = async () => {
             width: 112rpx;
             height: 112rpx;
             margin-bottom: 16rpx;
-            background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+            background: linear-gradient(135deg, $hy-primary, #38bdf8);
             border-radius: 36rpx;
-            box-shadow: 0 12rpx 32rpx rgba(14, 165, 233, 0.35);
+            box-shadow: 0 12rpx 32rpx rgba($hy-primary, 0.35);
         }
 
         &--title {
@@ -365,7 +375,7 @@ const submit = async () => {
         margin-top: 24rpx;
         font-size: 22rpx;
         color: #475569;
-        background: rgba(14, 165, 233, 0.08);
+        background: rgba($hy-primary, 0.08);
         border-radius: 16rpx;
     }
 
@@ -377,7 +387,11 @@ const submit = async () => {
         left: 0;
         padding: 20rpx 32rpx;
         padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
-        background: linear-gradient(180deg, rgba(240, 249, 255, 0), #f0f9ff 40%);
+        background: linear-gradient(
+            180deg,
+            rgba(240, 249, 255, 0),
+            $hy-background 40%
+        );
     }
 }
 </style>

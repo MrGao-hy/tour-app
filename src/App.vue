@@ -3,18 +3,18 @@
 <script setup lang="ts"></script>
 
 <style lang="scss">
-/*
- * 全局样式统一在这里引入。
- * 不要写进 src/uni.scss：uni.scss 的内容会被注入到每个 scss 块里，
- * 组件内再出现 @use 就会报 "must be written before any other rules"。
- */
-@use "@hy-app/ui/index.scss" as *;
 
 /* 颜色变量 */
 :root,
 page {
-  --hy-button-radius: 20rpx;
-  --hy-button-height: 50px;
-  --hy-button-font-size: 38rpx;
+    /* 组件库主色 CSS 变量兑底：与 uni.scss 的 $hy-primary 保持一致 */
+    --hy-theme-color: #0ea5e9;
+
+    --hy-button-radius: 20rpx;
+    --hy-button-height: 50px;
+    --hy-button-font-size: 38rpx;
+
+    --hy-background: #f0f9ff;
+    background-color: $hy-background;
 }
 </style>

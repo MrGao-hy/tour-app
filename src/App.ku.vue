@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { useToolsStore } from '@/store';
 
+const toolsStore = useToolsStore();
 </script>
 
 <template>
-    <hy-config-provider
-        theme-color="black"
-    >
+    <hy-config-provider :theme-color="toolsStore.themeColor">
         <KuRootView />
 
         <hy-toast></hy-toast>
@@ -13,6 +13,4 @@
     </hy-config-provider>
 </template>
 
-<style lang="scss">
-
-</style>
+<style lang="scss"></style>

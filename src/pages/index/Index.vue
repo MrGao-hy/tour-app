@@ -4,8 +4,7 @@ import { onShow } from '@dcloudio/uni-app';
 import { useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getAllDailyApi } from '@/api/module/daily';
 import type { IDailyShare } from '@/api/types';
-import { useUserStore } from '@/store';
-import { resolveFileUrl } from '@/utils/file';
+import { useToolsStore, useUserStore } from '@/store';
 
 definePage({
     style: {
@@ -15,6 +14,7 @@ definePage({
 
 const toast = useToast();
 const message = useMessage();
+const toolsStore = useToolsStore();
 const userStore = useUserStore();
 const instance = getCurrentInstance();
 
@@ -42,8 +42,8 @@ const fileTypeOf = (share: IDailyShare) =>
 const imageUrlsOf = (share: IDailyShare) =>
     (share.files ?? [])
         .filter(f => f.fileType === 'image')
-        .map(f => resolveFileUrl(f.url));
-const avatarUrlOf = (share: IDailyShare) => resolveFileUrl(share.avatar?.url);
+        .map(f => f.url ?? '');
+const avatarUrlOf = (share: IDailyShare) => share.avatar?.url ?? '';
 const videoIdOf = (share: IDailyShare) => `feed_video_${share.id}`;
 const imageIndexOf = (share: IDailyShare) => imageIndexMap.value[share.id] ?? 0;
 
@@ -238,7 +238,7 @@ loadFirst();
                             v-if="fileTypeOf(share) === 'video'"
                             :id="videoIdOf(share)"
                             class="feed__video"
-                            :src="resolveFileUrl(share.files?.[0]?.url)"
+                            :src="share.files?.[0]?.url"
                             loop
                             :controls="false"
                             :show-center-play-btn="false"
@@ -273,9 +273,7 @@ loadFirst();
                                 v-for="(url, imgIndex) in imageUrlsOf(share)"
                                 :key="imgIndex"
                             >
-                                <view
-                                    class="feed__gallery--image"
-                                >
+                                <view class="feed__gallery--image">
                                     <hy-image
                                         :src="url"
                                         width="100%"
@@ -331,7 +329,10 @@ loadFirst();
 
                     <!-- 右侧操作栏 -->
                     <view class="feed__actions">
-                        <view class="feed__actions--avatar" @tap.stop="goUserPage(share)">
+                        <view
+                            class="feed__actions--avatar"
+                            @tap.stop="goUserPage(share)"
+                        >
                             <hy-avatar
                                 :src="avatarUrlOf(share)"
                                 size="small"
@@ -362,26 +363,20 @@ loadFirst();
                         ? '还没有日常动态，快来发布第一条吧'
                         : '登录后即可浏览大家的日常'
                 "
-            >
-                <template #default>
-                    <hy-button
-                        shape="circle"
-                        :custom-style="{ flex: '1', width: '100%' }"
-                        :text="userStore.isLogin ? '去发布' : '去登录'"
-                        @tap="userStore.isLogin ? onPublish() : onHeaderUser()"
-                    ></hy-button>
-                </template>
-            </hy-empty>
+                :button="{ text: userStore.isLogin ? '去发布' : '去登录', shape: 'circle' }"
+                @click="userStore.isLogin ? onPublish() : onHeaderUser()"
+            ></hy-empty>
 
             <!-- 首屏加载 -->
             <view v-if="loadingFirst && !list.length" class="feed__loading">
-                <hy-icon
-                    name="loading"
-                    color="#0EA5E9"
-                    size="28"
-                    is-rotate
-                ></hy-icon>
-                <text class="feed__loading--text">加载中...</text>
+                <hy-loading
+                    text="加载中..."
+                    mode="spinner"
+                    :color="toolsStore.themeColor"
+                    text-color="#94A3B8"
+                    :text-size="11"
+                    direction="column"
+                ></hy-loading>
             </view>
         </view>
 
@@ -402,8 +397,12 @@ loadFirst();
 .feed {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    background-color: #f0f9ff;
+    /* #ifdef H5  */
+    height: calc(100vh - 50px);
+    /* #endif */
+    /* #ifndef H5  */
+    height: 100vh;
+    /* #endif */
 
     &__media {
         position: relative;
@@ -582,7 +581,7 @@ loadFirst();
         gap: 32rpx;
         width: 100%;
         height: 100%;
-        background-color: #f0f9ff;
+        background-color: $hy-background;
 
         /* hy-empty 弹性收缩，保证按钮不被推出容器 */
         &--empty-wrap {
@@ -600,9 +599,9 @@ loadFirst();
             justify-content: center;
             width: 320rpx;
             height: 88rpx;
-            background: #0ea5e9;
+            background: $hy-primary;
             border-radius: 44rpx;
-            box-shadow: 0 8rpx 24rpx rgba(14, 165, 233, 0.35);
+            box-shadow: 0 8rpx 24rpx rgba($hy-primary, 0.35);
 
             &:active {
                 opacity: 0.85;
@@ -624,12 +623,7 @@ loadFirst();
         gap: 20rpx;
         width: 100%;
         height: 100%;
-        background-color: #f0f9ff;
-
-        &--text {
-            font-size: 24rpx;
-            color: #64748b;
-        }
+        background-color: $hy-background;
     }
 }
 </style>

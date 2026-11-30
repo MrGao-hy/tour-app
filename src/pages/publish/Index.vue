@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useToast } from '@hy-app/ui';
+import { useToolsStore } from '@/store';
 import { publishDaily } from '@/utils/upload';
 
 definePage({
@@ -13,10 +14,12 @@ definePage({
 });
 
 const toast = useToast();
+const toolsStore = useToolsStore();
 
-/** hy-upload 文件项（与组件内 FileVo 结构兼容） */
+/** hy-upload 文件项（与组件内 FileVo 结构兼容，H5 端附带原始文件名） */
 interface ILocalFile {
     url: string;
+    name?: string;
     type?: 'image' | 'video' | 'file';
     size?: number;
     isImage?: boolean;
@@ -63,7 +66,8 @@ const handlePublish = async () => {
     progress.value = 0;
     try {
         await publishDaily({
-            files: fileList.value.map(item => ({ url: item.url })),
+            // 透传原始文件名，保证后端按真实后缀（如 .mp4）存储而非 .bin
+            files: fileList.value.map(item => ({ url: item.url, name: item.name })),
             title: title.value.trim(),
             content: content.value.trim(),
             onProgress: percent => {
@@ -83,7 +87,13 @@ const handlePublish = async () => {
 
 <template>
     <view class="publish">
-        <view class="publish__card">
+        <hy-card
+            :border-radius="16"
+            box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+            margin="0 0 40rpx"
+            padding="40rpx 32rpx"
+            :show-foot="false"
+        >
             <!-- 文件选择 -->
             <view class="publish__section">
                 <text class="publish__label">{{ maxCount > 1 ? `照片/视频（最多 ${maxCount} 个）` : '照片/视频（1 个）' }}</text>
@@ -126,11 +136,11 @@ const handlePublish = async () => {
                     :custom-style="{ color: '#0C4A6E', backgroundColor: '#F1F5F9', borderRadius: '20rpx', padding: '20rpx' }"
                 ></hy-textarea>
             </view>
-        </view>
+        </hy-card>
 
         <!-- 上传进度 -->
         <view v-if="publishing && progress > 0" class="publish__progress">
-            <hy-line-progress :percentage="progress" height="8" active-color="#0EA5E9"></hy-line-progress>
+            <hy-line-progress :percentage="progress" height="8" :active-color="toolsStore.themeColor"></hy-line-progress>
             <text class="publish__progress--text">上传中 {{ progress }}%</text>
         </view>
 
@@ -139,7 +149,7 @@ const handlePublish = async () => {
             <hy-button
                 text="发布"
                 shape="circle"
-                color="#0EA5E9"
+                :color="toolsStore.themeColor"
                 :loading="publishing"
                 loading-text="发布中..."
                 :custom-style="{ border: 'none' }"
@@ -153,18 +163,9 @@ const handlePublish = async () => {
 .publish {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
     padding: 32rpx;
     box-sizing: border-box;
-    background-color: #f0f9ff;
-
-    &__card {
-        padding: 40rpx 32rpx;
-        margin-bottom: 40rpx;
-        background: #fff;
-        border-radius: 32rpx;
-        box-shadow: 0 8rpx 40rpx rgba(14, 165, 233, 0.08);
-    }
+    background-color: $hy-background;
 
     &__section {
         margin-bottom: 40rpx;
@@ -175,7 +176,6 @@ const handlePublish = async () => {
         margin-bottom: 8rpx;
         font-size: 28rpx;
         font-weight: 600;
-        color: #0c4a6e;
     }
 
     &__tip {
