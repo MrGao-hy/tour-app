@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import { getAllUsersApi } from '@/api/module/user';
 import type { IUser } from '@/api/types';
@@ -29,11 +29,15 @@ interface IUserGroup {
     users: IUser[];
 }
 
-const emptyText = computed(() =>
-    userStore.isLogin
+const emptyText = computed(() => {
+    if (keyword.value.trim()) return '未找到相关旅行者，换个关键词试试';
+    return userStore.isLogin
         ? '还没有旅行者加入，快去分享第一条日常吧'
-        : '登录后查看全部旅行者'
-);
+        : '登录后查看全部旅行者';
+});
+
+/** 搜索关键词：按显示名模糊过滤 */
+const keyword = ref('');
 
 const avatarOf = (user: IUser) => user.avatar?.url ?? '';
 
@@ -44,6 +48,22 @@ const signatureOf = (user: IUser) => {
     const text = user.signature || '这个人很懒，什么都没留下';
     return text.length > 30 ? `${text.slice(0, 30)}…` : text;
 };
+
+/** 按关键词过滤后的用户集合（匹配显示名，忽略大小写） */
+const filteredUsers = computed(() => {
+    const kw = keyword.value.trim().toLowerCase();
+    if (!kw) return users.value;
+    return users.value.filter(user =>
+        displayNameOf(user).toLowerCase().includes(kw)
+    );
+});
+
+/** 底部总数文案：搜索时展示命中数量 */
+const totalText = computed(() =>
+    keyword.value.trim()
+        ? `共找到 ${filteredUsers.value.length} 位旅行者`
+        : `${total.value} 位旅行者已加入`
+);
 
 /** 拼音分界字：每组拼音的起始代表字，与汉字按 zh 拼音序 localeCompare 对比定位首字母 */
 const PINYIN_BOUNDS: [string, string][] = [
@@ -92,10 +112,10 @@ const firstLetterOf = (name: string) => {
     return OTHER_KEY;
 };
 
-/** 用户按首字母分组：A→Z 字母序，组内按名称拼音序，无法识别的"其他"组置于末尾 */
+/** 过滤后的用户按首字母分组：A→Z 字母序，组内按名称拼音序，无法识别的"其他"组置于末尾 */
 const groups = computed<IUserGroup[]>(() => {
     const map = new Map<string, IUser[]>();
-    for (const user of users.value) {
+    for (const user of filteredUsers.value) {
         const letter = firstLetterOf(displayNameOf(user));
         const bucket = map.get(letter);
         if (bucket) {
@@ -113,6 +133,15 @@ const groups = computed<IUserGroup[]>(() => {
             return a.localeCompare(b);
         })
         .map(([letter, list]) => ({ letter, users: list.sort(byName) }));
+});
+
+/** 分组字母序列：驱动 index-bar 的 index-list 与重建 key。
+ * 过滤后锚点卸载重挂载会被组件追加到注册表末尾，右侧默认顺序取注册序而非字母序，必须显式接管 */
+const groupKeys = computed(() => groups.value.map((group) => group.letter));
+
+/** 分组序列变化时重置激活索引：key 重建后 v-model 为空，组件会自动激活首组，避免残留旧高亮 */
+watch(groupKeys, () => {
+    activeIndex.value = '';
 });
 
 /** 加载全部用户（循环翻页取完，用于本地按首字母分组） */
@@ -160,12 +189,13 @@ const onEmptyClick = () => {
 
 <template>
     <view class="users">
-        <!-- 统计（左侧总数，右侧分布地图入口） -->
-        <view v-if="total" class="users__stat">
-            <view class="users__stat--left">
-                <text class="users__stat--num">{{ total }}</text>
-                <text class="users__stat--label">位旅行者已加入</text>
-            </view>
+        <!-- 顶部（搜索过滤 + 分布地图入口） -->
+        <view class="users__top">
+            <hy-search
+                v-model="keyword"
+                :show-action="false"
+                placeholder="搜索旅行者"
+            ></hy-search>
             <hy-tag
                 label="分布地图"
                 shape="circle"
@@ -188,10 +218,12 @@ const onEmptyClick = () => {
             ></hy-loading>
         </view>
 
-        <!-- 用户列表（hy-index-bar 接管滚动，锚点放入插槽后自动注册，滚动吸顶并同步索引） -->
+        <!-- 用户列表（hy-index-bar 接管滚动；index-list 显式接管右侧字母顺序，key 随分组序列重建以归位内部注册表，滚动吸顶并同步索引） -->
         <view v-else-if="groups.length" class="users__body">
             <hy-index-bar
                 v-model="activeIndex"
+                :key="groupKeys.join(',')"
+                :index-list="groupKeys"
                 :width="24"
                 :index-size="11"
                 index-color="#94A3B8"
@@ -238,6 +270,13 @@ const onEmptyClick = () => {
                         </hy-cell>
                     </hy-card>
                 </view>
+
+                <!-- 底部总数（分割线文案一体，未登录且无搜索时不展示；配色与 user 页 divider 规范一致） -->
+                <hy-divider
+                    v-if="total || keyword"
+                    :text="totalText"
+                    line-color="#E2E8F0"
+                ></hy-divider>
             </hy-index-bar>
         </view>
 
@@ -294,28 +333,11 @@ const onEmptyClick = () => {
         box-shadow: 0 2rpx 12rpx rgba($hy-primary, 0.45);
     }
 
-    &__stat {
+    &__top {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 24rpx 8rpx;
-
-        &--left {
-            display: flex;
-            align-items: baseline;
-            gap: 12rpx;
-        }
-
-        &--num {
-            font-size: 40rpx;
-            font-weight: 700;
-            color: #0c4a6e;
-        }
-
-        &--label {
-            font-size: 24rpx;
-            color: #64748b;
-        }
+        gap: 16rpx;
+        padding: 16rpx 0;
     }
 
     &__body {

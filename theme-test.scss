@@ -1,8 +1,0 @@
-@use "@hy-app/ui/libs/css/theme" as theme with ($hy-primary: #0EA5E9);
-
-@use "@hy-app/ui/index.scss" as *;
-
-.t {
-    color: $hy-primary;
-    background: rgba($hy-primary, 0.08);
-}

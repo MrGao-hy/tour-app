@@ -57,7 +57,12 @@ interface IUniEchartsInstance {
     chart?: {
         isDisposed?: () => boolean;
         getZr: () => {
-            handler: { dispatch: (type: string, event: Record<string, unknown>) => void };
+            handler: {
+                dispatch: (
+                    type: string,
+                    event: Record<string, unknown>
+                ) => void;
+            };
         };
     };
     root?: { $el?: HTMLElement } | null;
@@ -102,14 +107,18 @@ const maxCount = computed(() => stats.value?.provinces[0]?.count ?? 1);
 
 /** 弹层内地域分组（按人数倒序，维度随打开来源：市/区县） */
 const sheetGroups = computed(() =>
-    sheetGroup.value ? groupUsersByField(sheetGroup.value.users, sheetField.value) : []
+    sheetGroup.value
+        ? groupUsersByField(sheetGroup.value.users, sheetField.value)
+        : []
 );
 
 /** 面包屑当前层级名（省用简称，市名无「省」后缀不受影响） */
 const currentLevelName = computed(() => {
     if (mapLevel.value === 'china') return '全国';
     if (mapLevel.value === 'province')
-        return drilledProvince.value ? provinceShortName(drilledProvince.value.name) : '全国';
+        return drilledProvince.value
+            ? provinceShortName(drilledProvince.value.name)
+            : '全国';
     return drilledCity.value?.name ?? '';
 });
 
@@ -194,7 +203,8 @@ const ensureGeoJson = async () => {
     try {
         const data = await fetchGeoJson(100000);
         echarts.registerMap(MAP_REGISTER_NAME, data as never);
-        chinaGeoFeatures = (data as { features?: IGeoJsonFeature[] }).features ?? [];
+        chinaGeoFeatures =
+            (data as { features?: IGeoJsonFeature[] }).features ?? [];
         geoRegistered = true;
     } catch (err) {
         mapFailed.value = true;
@@ -251,9 +261,9 @@ const drillToCity = async (cityName: string) => {
     if (!adcode) return;
     const { mapName } = await registerDrillMap(adcode);
     if (!mapName) return;
-    const cityStat =
-        groupUsersByCity(drilledProvince.value).find(c => c.name === cityName) ??
-        { name: cityName, count: 0, users: [] };
+    const cityStat = groupUsersByCity(drilledProvince.value).find(
+        c => c.name === cityName
+    ) ?? { name: cityName, count: 0, users: [] };
     drilledCity.value = cityStat;
     cityMapName.value = mapName;
     mapLevel.value = 'city';
@@ -284,7 +294,10 @@ const buildMapOption = () => {
         : isProvince
           ? groupUsersByCity(drilledProvince.value!)
           : [];
-    const max = isCity || isProvince ? groups[0]?.count ?? 1 : Math.max(maxCount.value, 1);
+    const max =
+        isCity || isProvince
+            ? (groups[0]?.count ?? 1)
+            : Math.max(maxCount.value, 1);
     mapOption.value = {
         tooltip: {
             trigger: 'item',
@@ -305,13 +318,23 @@ const buildMapOption = () => {
             text: [`${max} 人`, '0 人'],
             textStyle: { color: '#64748B', fontSize: 10 },
             inRange: {
-                color: ['#BAE6FD', '#7DD3FC', '#38BDF8', toolsStore.themeColor, '#0284C7'],
+                color: [
+                    '#BAE6FD',
+                    '#7DD3FC',
+                    '#38BDF8',
+                    toolsStore.themeColor,
+                    '#0284C7',
+                ],
             },
         },
         series: [
             {
                 type: 'map',
-                map: isCity ? cityMapName.value : isProvince ? provinceMapName.value : MAP_REGISTER_NAME,
+                map: isCity
+                    ? cityMapName.value
+                    : isProvince
+                      ? provinceMapName.value
+                      : MAP_REGISTER_NAME,
                 roam: true,
                 zoom: mapZoom.value,
                 scaleLimit: { min: 0.8, max: 6 },
@@ -325,12 +348,13 @@ const buildMapOption = () => {
                     itemStyle: { areaColor: '#F97316' },
                 },
                 select: { disabled: true },
-                data: isCity || isProvince
-                    ? groups.map(g => ({ name: g.name, value: g.count }))
-                    : stats.value.provinces.map(p => ({
-                          name: p.name,
-                          value: p.count,
-                      })),
+                data:
+                    isCity || isProvince
+                        ? groups.map(g => ({ name: g.name, value: g.count }))
+                        : stats.value.provinces.map(p => ({
+                              name: p.name,
+                              value: p.count,
+                          })),
             },
         ],
     };
@@ -382,7 +406,9 @@ const onNativeWheel = (event: WheelEvent) => {
 const onMapClick = (params: { name?: string }) => {
     if (!params?.name) return;
     if (mapLevel.value === 'china') {
-        const province = stats.value?.provinces.find(p => p.name === params.name);
+        const province = stats.value?.provinces.find(
+            p => p.name === params.name
+        );
         if (province) drillToProvince(province);
     } else if (mapLevel.value === 'province') {
         drillToCity(params.name);
@@ -449,23 +475,44 @@ onLoad(() => {
 
         <template v-else>
             <!-- 顶部统计条 -->
-            <view v-if="stats" class="region__stat">
+            <hy-card
+                v-if="stats"
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                padding="32rpx 0"
+                margin="0 0 24rpx"
+                :body-style="{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-around',
+                }"
+                :show-foot="false"
+            >
                 <view class="region__stat--item">
                     <text class="region__stat--num">{{ stats.total }}</text>
                     <text class="region__stat--label">旅行者</text>
                 </view>
                 <view class="region__stat--item">
-                    <text class="region__stat--num">{{ stats.provinceCount }}</text>
+                    <text class="region__stat--num">{{
+                        stats.provinceCount
+                    }}</text>
                     <text class="region__stat--label">覆盖省份</text>
                 </view>
                 <view class="region__stat--item">
                     <text class="region__stat--num">{{ stats.cityCount }}</text>
                     <text class="region__stat--label">覆盖城市</text>
                 </view>
-            </view>
+            </hy-card>
 
             <!-- 中国地图（uni-echarts 跨端渲染：微信小程序 canvas2d / H5 legacy canvas） -->
-            <view v-if="stats && stats.provinces.length" class="region__map">
+            <hy-card
+                v-if="stats && stats.provinces.length"
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                padding="24rpx"
+                margin="0 0 24rpx"
+                :show-foot="false"
+            >
                 <view v-if="geoLoading" class="region__map--state">
                     <hy-loading
                         show
@@ -478,13 +525,20 @@ onLoad(() => {
                     ></hy-loading>
                 </view>
                 <view v-else-if="mapFailed" class="region__map--state">
-                    <text class="region__map--state-text">地图数据加载失败</text>
+                    <text class="region__map--state-text"
+                        >地图数据加载失败</text
+                    >
                     <hy-button
                         text="重新加载"
                         size="small"
                         shape="circle"
                         :color="toolsStore.themeColor"
-                        :custom-style="{ marginTop: '20rpx', border: 'none', paddingLeft: '40rpx', paddingRight: '40rpx' }"
+                        :custom-style="{
+                            marginTop: '20rpx',
+                            border: 'none',
+                            paddingLeft: '40rpx',
+                            paddingRight: '40rpx',
+                        }"
                         @click="retryGeo"
                     ></hy-button>
                 </view>
@@ -492,19 +546,37 @@ onLoad(() => {
                     <!-- 层级面包屑：全国 / 省 / 市，逐级可返回 -->
                     <view class="region__map--nav">
                         <template v-if="mapLevel !== 'china'">
-                            <view class="region__map--back" @tap="backToLevel('china')">
-                                <hy-icon name="left" :color="toolsStore.themeColor" size="14"></hy-icon>
+                            <view
+                                class="region__map--back"
+                                @tap="backToLevel('china')"
+                            >
+                                <hy-icon
+                                    name="left"
+                                    :color="toolsStore.themeColor"
+                                    size="14"
+                                ></hy-icon>
                                 <text>全国</text>
                             </view>
                             <text class="region__map--nav-sep">/</text>
                         </template>
                         <template v-if="mapLevel === 'city'">
-                            <view class="region__map--back" @tap="backToLevel('province')">
-                                <text>{{ drilledProvince ? provinceShortName(drilledProvince.name) : '' }}</text>
+                            <view
+                                class="region__map--back"
+                                @tap="backToLevel('province')"
+                            >
+                                <text>{{
+                                    drilledProvince
+                                        ? provinceShortName(
+                                              drilledProvince.name
+                                          )
+                                        : ''
+                                }}</text>
                             </view>
                             <text class="region__map--nav-sep">/</text>
                         </template>
-                        <text class="region__map--nav-current">{{ currentLevelName }}</text>
+                        <text class="region__map--nav-current">{{
+                            currentLevelName
+                        }}</text>
                     </view>
                     <!-- 高度由普通 view 容器控制（rpx 跨端），组件 custom-style 填满容器 -->
                     <view class="region__map--canvas">
@@ -520,28 +592,62 @@ onLoad(() => {
                         <!-- 缩放控制：滚轮桥接不可用时（触屏设备/小程序端）兜底 -->
                         <view class="region__map--zoom">
                             <view class="region__map--zoom-btn" @tap="zoomIn">
-                                <hy-icon name="plus" color="#0C4A6E" size="18"></hy-icon>
+                                <hy-icon
+                                    name="plus"
+                                    color="#0C4A6E"
+                                    size="18"
+                                ></hy-icon>
                             </view>
                             <view class="region__map--zoom-btn" @tap="zoomOut">
-                                <hy-icon name="minus" color="#0C4A6E" size="18"></hy-icon>
+                                <hy-icon
+                                    name="minus"
+                                    color="#0C4A6E"
+                                    size="18"
+                                ></hy-icon>
                             </view>
-                            <view class="region__map--zoom-btn" @tap="resetZoom">
-                                <hy-icon name="home" :color="toolsStore.themeColor" size="16"></hy-icon>
+                            <view
+                                class="region__map--zoom-btn"
+                                @tap="resetZoom"
+                            >
+                                <hy-icon
+                                    name="home"
+                                    :color="toolsStore.themeColor"
+                                    size="16"
+                                ></hy-icon>
                             </view>
                         </view>
                     </view>
                     <view class="region__map--hint">
-                        <hy-icon name="location" :color="toolsStore.themeColor" size="14"></hy-icon>
-                        <text>{{ mapLevel === 'china' ? '点击省份下钻 · 支持拖动缩放' : mapLevel === 'province' ? '点击城市查看区县分布' : '点击区县查看当地旅行者' }}</text>
+                        <hy-icon
+                            name="location"
+                            :color="toolsStore.themeColor"
+                            size="14"
+                        ></hy-icon>
+                        <text>{{
+                            mapLevel === 'china'
+                                ? '点击省份下钻 · 支持拖动缩放'
+                                : mapLevel === 'province'
+                                  ? '点击城市查看区县分布'
+                                  : '点击区县查看当地旅行者'
+                        }}</text>
                     </view>
                 </template>
-            </view>
+            </hy-card>
 
             <!-- 省份榜单（全端，H5 端作为地图下方排行补充） -->
-            <view v-if="stats && stats.provinces.length" class="region__rank">
+            <hy-card
+                v-if="stats && stats.provinces.length"
+                :border-radius="14"
+                box-shadow="0 8rpx 40rpx rgba(14, 165, 233, 0.08)"
+                padding="32rpx 24rpx"
+                margin="0"
+                :show-foot="false"
+            >
                 <view class="region__rank--title">
                     <text>省份排行</text>
-                    <text class="region__rank--title-tip">{{ stats.provinceCount }} 个省份有旅行者落脚</text>
+                    <text class="region__rank--title-tip"
+                        >{{ stats.provinceCount }} 个省份有旅行者落脚</text
+                    >
                 </view>
                 <view
                     v-for="(province, index) in stats.provinces"
@@ -549,18 +655,28 @@ onLoad(() => {
                     class="region__rank--row"
                     @tap="openSheet(province, 'city')"
                 >
-                    <text class="region__rank--order" :class="{ 'region__rank--order-top': index < 3 }">{{ index + 1 }}</text>
-                    <text class="region__rank--name">{{ provinceShortName(province.name) }}</text>
+                    <text
+                        class="region__rank--order"
+                        :class="{ 'region__rank--order-top': index < 3 }"
+                        >{{ index + 1 }}</text
+                    >
+                    <text class="region__rank--name">{{
+                        provinceShortName(province.name)
+                    }}</text>
                     <view class="region__rank--bar-wrap">
                         <view
                             class="region__rank--bar"
-                            :style="{ width: `${Math.max((province.count / maxCount) * 100, 8)}%` }"
+                            :style="{
+                                width: `${Math.max((province.count / maxCount) * 100, 8)}%`,
+                            }"
                         ></view>
                     </view>
-                    <text class="region__rank--count">{{ province.count }} 人</text>
+                    <text class="region__rank--count"
+                        >{{ province.count }} 人</text
+                    >
                     <hy-icon name="right" color="#CBD5E1" size="14"></hy-icon>
                 </view>
-            </view>
+            </hy-card>
 
             <!-- 加载中 -->
             <view v-if="loading" class="region__loading">
@@ -594,8 +710,15 @@ onLoad(() => {
             >
                 <view v-if="sheetGroup" class="region__sheet">
                     <view class="region__sheet--head">
-                        <hy-icon name="location" :color="toolsStore.themeColor" size="18"></hy-icon>
-                        <text class="region__sheet--title">{{ shortNameOf(sheetGroup) }} · {{ sheetGroup.count }} 位旅行者</text>
+                        <hy-icon
+                            name="location"
+                            :color="toolsStore.themeColor"
+                            size="18"
+                        ></hy-icon>
+                        <text class="region__sheet--title"
+                            >{{ shortNameOf(sheetGroup) }} ·
+                            {{ sheetGroup.count }} 位旅行者</text
+                        >
                     </view>
                     <scroll-view scroll-y class="region__sheet--body">
                         <view
@@ -604,8 +727,12 @@ onLoad(() => {
                             class="region__sheet--group"
                         >
                             <view class="region__sheet--city">
-                                <text class="region__sheet--city-name">{{ group.name }}</text>
-                                <text class="region__sheet--city-count">{{ group.count }} 人</text>
+                                <text class="region__sheet--city-name">{{
+                                    group.name
+                                }}</text>
+                                <text class="region__sheet--city-count"
+                                    >{{ group.count }} 人</text
+                                >
                             </view>
                             <view
                                 v-for="user in group.users"
@@ -613,12 +740,23 @@ onLoad(() => {
                                 class="region__sheet--user"
                                 @tap="goUser(user)"
                             >
-                                <hy-avatar :src="avatarOf(user)" :size="40"></hy-avatar>
+                                <hy-avatar
+                                    :src="avatarOf(user)"
+                                    :size="40"
+                                ></hy-avatar>
                                 <view class="region__sheet--user-meta">
-                                    <text class="region__sheet--user-name">{{ displayNameOf(user) }}</text>
-                                    <text class="region__sheet--user-sign">{{ signatureOf(user) }}</text>
+                                    <text class="region__sheet--user-name">{{
+                                        displayNameOf(user)
+                                    }}</text>
+                                    <text class="region__sheet--user-sign">{{
+                                        signatureOf(user)
+                                    }}</text>
                                 </view>
-                                <hy-icon name="right" color="#CBD5E1" size="14"></hy-icon>
+                                <hy-icon
+                                    name="right"
+                                    color="#CBD5E1"
+                                    size="14"
+                                ></hy-icon>
                             </view>
                         </view>
                     </scroll-view>
@@ -634,16 +772,8 @@ onLoad(() => {
     box-sizing: border-box;
     background-color: $hy-background;
 
+    /* 三个卡片容器（统计/地图/榜单）的圆角、阴影、内边距由 hy-card 统一提供 */
     &__stat {
-        display: flex;
-        align-items: center;
-        justify-content: space-around;
-        padding: 32rpx 0;
-        margin-bottom: 24rpx;
-        background: #fff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
-
         &--item {
             display: flex;
             flex-direction: column;
@@ -664,13 +794,6 @@ onLoad(() => {
     }
 
     &__map {
-        position: relative;
-        padding: 24rpx;
-        margin-bottom: 24rpx;
-        background: #fff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
-
         &--nav {
             display: flex;
             align-items: center;
@@ -729,12 +852,12 @@ onLoad(() => {
             justify-content: center;
             width: 60rpx;
             height: 60rpx;
-            background: rgba(255, 255, 255, 0.95);
+            background: $hy-background;
             border-radius: 16rpx;
-            box-shadow: 0 4rpx 20rpx rgba($hy-primary, 0.18);
+            //box-shadow: 0 4rpx 20rpx rgba(, 0.18);
 
             &:active {
-                background: $hy-background;
+                background: $hy-background--active;
             }
         }
 
@@ -768,11 +891,6 @@ onLoad(() => {
     }
 
     &__rank {
-        padding: 32rpx 24rpx;
-        background: #fff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
-
         &--title {
             display: flex;
             align-items: baseline;

@@ -168,7 +168,7 @@ const goUserPage = () => {
                     v-model:current="currentFile"
                     :duration="250"
                     :autoplay="false"
-                    img-mode="aspectFit"
+                    img-mode="aspectFill"
                     height="62vh"
                     :radius="0"
                     bg-color="#0F172A"

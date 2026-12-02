@@ -3,7 +3,6 @@
 <script setup lang="ts"></script>
 
 <style lang="scss">
-
 /* 颜色变量 */
 :root,
 page {
@@ -15,6 +14,7 @@ page {
     --hy-button-font-size: 38rpx;
 
     --hy-background: #f0f9ff;
+    --hy-background--active: rgb(240 249 255 / 0.5);
     background-color: $hy-background;
 }
 </style>

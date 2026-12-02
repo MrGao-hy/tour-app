@@ -278,7 +278,7 @@ loadFirst();
                                         :src="url"
                                         width="100%"
                                         height="100%"
-                                        mode="aspectFit"
+                                        mode="aspectFill"
                                         bg-color="#0F172A"
                                     ></hy-image>
                                 </view>
@@ -363,7 +363,10 @@ loadFirst();
                         ? '还没有日常动态，快来发布第一条吧'
                         : '登录后即可浏览大家的日常'
                 "
-                :button="{ text: userStore.isLogin ? '去发布' : '去登录', shape: 'circle' }"
+                :button="{
+                    text: userStore.isLogin ? '去发布' : '去登录',
+                    shape: 'circle',
+                }"
                 @click="userStore.isLogin ? onPublish() : onHeaderUser()"
             ></hy-empty>
 

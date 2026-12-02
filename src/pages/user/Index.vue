@@ -58,8 +58,7 @@ const profileTags = computed(() => {
     const tags: { icon: string; text: string; color: string }[] = [];
     if (sexLabel.value) {
         tags.push({
-            icon:
-                sexLabel.value === '女' ? IconConfig.FEMALE : IconConfig.MALE,
+            icon: sexLabel.value === '女' ? IconConfig.FEMALE : IconConfig.MALE,
             text: sexLabel.value,
             color: sexLabel.value === '女' ? TAG_PINK : TAG_BLUE,
         });
@@ -112,7 +111,8 @@ const loadMoreState = computed<'loadMore' | 'loading' | 'noMore'>(() => {
 
 const coverOf = (share: IDailyShare) => {
     const first = share.files?.[0];
-    if (first) return first.url ?? '';
+    /* 视频文件地址无法作为封面图，回退后端 shareUrl 封面字段 */
+    if (first && first.fileType !== 'video') return first.url ?? '';
     return share.shareUrl ?? '';
 };
 
@@ -194,26 +194,26 @@ const goBack = () => {
 <template>
     <view class="user">
         <!-- 渐变头部 + 自定义导航 -->
-        <view class="user__header">
-            <hy-navbar
-                title="个人主页"
-                bg-color="transparent"
-                title-color="#ffffff"
-                :fixed="false"
-                @left-click="goBack"
-            >
-                <!-- 自定义返回按钮（插槽在点击区域内，@left-click 仍会触发） -->
-                <template #left>
-                    <view class="user__nav-back">
-                        <hy-icon
-                            name="arrow-left"
-                            color="#ffffff"
-                            size="20"
-                        ></hy-icon>
-                    </view>
-                </template>
-            </hy-navbar>
-        </view>
+        <hy-navbar
+            title="个人主页"
+            :bg-color="toolsStore.themeColor"
+            title-color="#FFFFFF"
+            placeholder
+            @left-click="goBack"
+        >
+            <!-- 自定义返回按钮（插槽在点击区域内，@left-click 仍会触发） -->
+            <template #left>
+                <view class="user__nav-back">
+                    <hy-icon
+                        name="arrow-left"
+                        color="#ffffff"
+                        size="20"
+                    ></hy-icon>
+                </view>
+            </template>
+        </hy-navbar>
+
+        <view class="user__header"></view>
 
         <!-- 首屏加载 -->
         <view v-if="profileLoading" class="user__loading">
@@ -320,6 +320,7 @@ const goBack = () => {
                     @tap="goDetail(share)"
                 >
                     <hy-image
+                        v-if="share.files?.[0]?.fileType === 'image'"
                         :src="coverOf(share)"
                         width="100%"
                         height="300rpx"
@@ -327,13 +328,18 @@ const goBack = () => {
                         bg-color="#E2E8F0"
                         radius="16"
                     ></hy-image>
-                    <!-- 视频标识 -->
+                    <!-- 视频标识：覆盖封面居中；封面缺失时深色渐变兜底 -->
                     <view
                         v-if="share.files?.[0]?.fileType === 'video'"
-                        class="user__grid--video-tag"
+                        class="user__grid--video"
                     >
-                        <hy-icon name="right" color="#fff" size="10"></hy-icon>
+                        <hy-icon
+                            :name="IconConfig.PLAY_CIRCLE_FILL"
+                            color="#ffffff"
+                            size="40"
+                        ></hy-icon>
                     </view>
+
                     <text class="user__grid--title">{{
                         share.title || '无标题'
                     }}</text>
@@ -369,7 +375,7 @@ const goBack = () => {
     &__header {
         /* 底部圆弧 + 供信息卡上叠的空间 */
         padding-bottom: 110rpx;
-        background: linear-gradient(150deg, $hy-primary 0%, #38bdf8 100%);
+        background: $hy-primary;
         border-radius: 0 0 40rpx 40rpx;
     }
 
@@ -378,14 +384,10 @@ const goBack = () => {
         align-items: center;
         justify-content: center;
         /* 88rpx ≈ 44px，满足最小触摸目标 */
-        width: 88rpx;
-        height: 88rpx;
+        width: 68rpx;
+        height: 68rpx;
         background: rgba(255, 255, 255, 0.22);
         border-radius: 50%;
-
-        &:active {
-            background: rgba(255, 255, 255, 0.35);
-        }
     }
 
     /* 用户信息卡元素样式（容器由 hy-card 管理） */
@@ -492,17 +494,19 @@ const goBack = () => {
             width: calc((100% - 40rpx) / 3);
         }
 
-        &--video-tag {
-            position: absolute;
-            top: 12rpx;
-            left: 12rpx;
+        &--video {
+            position: relative;
+            top: 0;
+            left: 0;
+            /* 圆角与 hy-image radius=16(px) 对齐 */
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 40rpx;
-            height: 40rpx;
-            background: rgba(0, 0, 0, 0.55);
-            border-radius: 50%;
+            width: 100%;
+            height: 300rpx;
+            border-radius: 32rpx;
+            overflow: hidden;
+            background: linear-gradient(135deg, #334155, #0f172a);
         }
 
         &--title {
