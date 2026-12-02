@@ -34,3 +34,8 @@ export const deleteFileApi = (id: string) => {
 export const deleteShareApi = (groupId: string) => {
     return http.post<null>(`/daily/share/delete/group?groupId=${groupId}`);
 };
+
+/** 从已上传文件创建分享（配合分片上传）：fileIds 按顺序组装，第一个作封面 */
+export const createShareByFileIdsApi = (params: { fileIds: string[]; title?: string; content?: string }) => {
+    return http.post<IDailyShare>('/daily/share/create', params);
+};

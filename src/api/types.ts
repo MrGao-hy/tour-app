@@ -98,3 +98,28 @@ export interface IPage<T> {
     current: number;
     pages: number;
 }
+
+/** 分片上传初始化结果 */
+export interface IChunkInitResult {
+    /** 本次上传会话 ID，后续分片与合并请求原样携带；断点续传时沿用旧值 */
+    uploadId: string;
+    /** 服务端已存在的分片序号（升序），前端跳过这些分片只传缺失部分 */
+    uploadedChunks: number[];
+}
+
+/** 上传文件记录（分片合并完成 / 分享文件明细共用） */
+export interface IUploadFileRecord {
+    id: string;
+    userId?: string;
+    primaryName?: string;
+    extension?: string;
+    fileType?: IShareFile['fileType'];
+    sizeBytes?: number;
+    sizeText?: string;
+    path?: string;
+    fileName?: string;
+    /** 完整访问地址 */
+    url: string;
+    success?: boolean;
+    message?: string;
+}
