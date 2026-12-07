@@ -34,6 +34,14 @@ description: '基于 @hy-app/ui 的 uni-app Vue3 + TypeScript 开发辅助技能
 
 # 二、核心执行原则
 
+## 2.0 交互任务先定性（硬规则）
+
+凡涉及页面交互、内容展示、组件选型的需求，无论改动多小（如加复制、加弹窗、加图标、加标签、加徽标）：
+> 必须先调用 hy-app skill 的 MCP 查询流程（第六节），确认组件库是否已有对应组件与 API，再动手实现。
+禁止把「小交互需求」当成纯逻辑改动直接手写 uni API（如 uni.setClipboardData、uni.showModal）。典型反例：长按复制实为组件选型问题（hy-tooltip），跳过查询直接手写即违反本节。
+
+---
+
 ## 2.1 先检查，再修改
 
 开始任务后先读取项目实际结构。
@@ -303,7 +311,7 @@ get_component_api 返回「未找到组件」
 ```text
 hy-app MCP
         ↓ 未找到或不可用
-本地技能书 references/llms-full.txt
+线上技能书 https://www.hy-design-uni.top/llms-full.txt（本地无副本，WebFetch 检索）
         ↓ 没有
 官网 https://www.hy-design-uni.top/
         ↓ 没有
@@ -329,23 +337,29 @@ MCP 未找到组件或服务不可用：
 
 > 直接进入第 2 级本地技能书，禁止在本级跳去读源码。
 
-### 第 2 级：本地技能书 llms-full.txt
+MCP 已知失真（2026-12 实测预警，存疑时逐级交叉验证，禁止跳级）：
+
+* `get_component_api` 的 props `type` 能力分级（2026-12 实测，MCP 1.2.1 本地构建起）：① 返回新增 `typeDefinitions` 字段——props 引用的库内类型（如 `FieldRuleMap`/`FormRule`/`FormValidateTrigger`）会随响应直接展开完整定义，无需再去 typing.d.ts 反查，优先读它；② 外部类型（如 `CSSProperties`）1.2.1 起也能正确标注（旧版退化 string）；③ `hy-form-item.rules` 仍返回 `any`——源码 `props.ts` 就是 `PropType<any>`，如实反映，具体结构在同请求的 `typeDefinitions.FormRule` 里；④ 数组类型 `[String, Number]`（如 labelWidth）→ 只取首项；⑤ 源码宽类型/解析失败时，仍按官网 API 表交叉验证
+* props 列表不含组件内部样式默认值：如 `hy-tooltip__content` 默认 `white-space: nowrap`（长文本会撑破布局）仅源码 `index.scss` 可查，此类细节进第 4 级属正当路径
+* `validate_component_usage` 对未知属性不拦截、返回 valid：校验通过 ≠ props 存在有效，不得作为属性有效性的证明
+* 属性归属禁止张冠李戴：同库不同组件的相近属性（如 `hy-text` 的 `wordWrap`，enum normal/break-word/anywhere）不可带入其他组件；写入代码前必须确认目标组件 props 列表中存在该项
+
+### 第 2 级：线上技能书 llms-full.txt
 
 ```text
-references/llms-full.txt
+https://www.hy-design-uni.top/llms-full.txt
 ```
 
-* 官网全站文档离线聚合，约 1.5MB / 3.8 万行，直接读取本地文件，无需联网
-* 禁止整体读取：先按 `url:` 标记定位小节，只读取目标片段
-* 带 `/en/` 前缀为英文页，不带前缀为中文页，优先读中文页
+* 官网全站文档聚合，实测约 1.7MB / 5 万行（持续增长，以实际为准）；本地不落盘（用户明确不维护副本）
+* WebFetch 直接抓取时不按 query 返回片段，而是把全文写入本地缓存文件（返回值中的 "Content written to file: <路径>"）——拿到该路径后用 Grep/Select-String 在缓存文件内定位
+* 禁止整体读取：定位后只读目标片段；带 `/en/` 前缀为英文页，不带前缀为中文页，优先读中文页
+* 标记与内容可能错位（2026-12 实测：`url: /componentstooltip.md` 标记后接的是 API 工具函数内容，英文页 `url: /en/components/tooltip.md` 正常）——按标记定位扑空时，改用组件特征关键词（props 名如 copyText、组件描述句）全文检索行号后再读片段
 
-| 查询目标 | 定位标记 |
+| 查询目标 | 定位策略（标记优先，失败用关键词检索） |
 | ------- | ------- |
-| 组件 | `url: /components<Name>.md`，如 `url: /componentscountDown.md` |
+| 组件 | `url: /components<Name>.md`，如 `url: /componentscountDown.md`；扑空则搜 props 名/描述句 |
 | 工具函数 | `url: /api<Name>.md`，如 `url: /apiunitSwitch.md` |
 | Hook | Hooks 章节，按 `## useToast` 等 Hook 名定位 |
-
-内容滞后时从官网重新下载更新：`https://www.hy-design-uni.top/llms-full.txt`
 
 ### 第 3 级：官网
 
@@ -386,7 +400,7 @@ node_modules/@hy-app/ui
 优先从：
 
 1. MCP
-2. 本地技能书 `references/llms-full.txt`
+2. 线上技能书 llms-full.txt（https://www.hy-design-uni.top/llms-full.txt）
 3. 官网 https://www.hy-design-uni.top/
 4. node_modules 源码
 5. `.d.ts`
@@ -441,7 +455,7 @@ uni-app 官方组件
 ```text
 hy-app MCP（get_hook_doc 等 Hook 文档）
         ↓ 未找到
-llms-full.txt Hooks 章节（references/llms-full.txt，按 ## useToast 等 Hook 名定位）
+llms-full.txt Hooks 章节（线上 https://www.hy-design-uni.top/llms-full.txt，按 ## useToast 等 Hook 名定位）
         ↓ 没有
 官网 https://www.hy-design-uni.top/
         ↓ 没有
