@@ -2,9 +2,9 @@
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import { IconConfig, useMessage, useToast } from '@hy-app/ui';
-import { deleteShareApi, getUserDailyApi } from '@/api/module/daily';
+import { deleteShareApi, getShareCoversApi } from '@/api/module/daily';
 import { uploadAvatarApi } from '@/api/module/user';
-import type { IDailyShare } from '@/api/types';
+import type { IShareCover } from '@/api/types';
 import { useToolsStore, useUserStore } from '@/store';
 import ProfileCard from './components/profile-card.vue';
 import ShareCard from './components/share-card.vue';
@@ -22,17 +22,11 @@ const userStore = useUserStore();
 
 const PAGE_SIZE = 12;
 
-const shares = ref<IDailyShare[]>([]);
+const shares = ref<IShareCover[]>([]);
 const pageNo = ref(1);
 const pages = ref(1);
 const total = ref(0);
 const loadingMore = ref(false);
-
-const coverOf = (share: IDailyShare) => {
-    const first = share.files?.[0];
-    if (first) return first.url ?? '';
-    return share.shareUrl ?? '';
-};
 
 const loadShares = async (reset = true) => {
     if (!userStore.isLogin) {
@@ -48,7 +42,12 @@ const loadShares = async (reset = true) => {
         loadingMore.value = true;
     }
     try {
-        const data = await getUserDailyApi(targetPage, PAGE_SIZE);
+        // 轻量封面接口：显式传登录人 id（userInfo 未就绪时后端按 token 兼容当前用户）
+        const data = await getShareCoversApi(
+            targetPage,
+            PAGE_SIZE,
+            userStore.userInfo?.id
+        );
         shares.value = reset
             ? (data.records ?? [])
             : shares.value.concat(data.records ?? []);
@@ -88,11 +87,11 @@ const changeAvatar = () => {
     });
 };
 
-const goDetail = (share: IDailyShare) => {
-    uni.navigateTo({ url: `/pages/detail/Index?id=${share.id}` });
+const goDetail = (share: IShareCover) => {
+    uni.navigateTo({ url: `/pages/detail/Index?id=${share.shareId}` });
 };
 
-const removeShare = (share: IDailyShare) => {
+const removeShare = (share: IShareCover) => {
     // useMessage 驱动全局确认弹窗（confirm 回调返回 Promise 时按钮自动 loading）
     message.confirm({
         title: '删除日常',
@@ -100,9 +99,9 @@ const removeShare = (share: IDailyShare) => {
         confirmText: '删除',
         confirm: async () => {
             try {
-                await deleteShareApi(share.id);
+                await deleteShareApi(share.shareId);
                 shares.value = shares.value.filter(
-                    item => item.id !== share.id
+                    item => item.shareId !== share.shareId
                 );
                 total.value = Math.max(0, total.value - 1);
                 toast.success('已删除');
@@ -194,9 +193,9 @@ const goPublish = () => {
                 <view class="mine__grid--track">
                     <share-card
                         v-for="share in shares"
-                        :key="share.id"
-                        :cover="coverOf(share)"
-                        :is-video="share.files?.[0]?.fileType === 'video'"
+                        :key="share.shareId"
+                        :cover="share.coverUrl ?? ''"
+                        :is-video="share.coverType === 'video'"
                         :title="share.title"
                         @tap="goDetail(share)"
                         @delete="removeShare(share)"
