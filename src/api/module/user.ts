@@ -1,5 +1,5 @@
 import http from '@/api/request';
-import type { ILoginResult, IPage, IUser, IVerifyCode } from '@/api/types';
+import type { IAvatar, ILoginResult, IPage, IUser, IVerifyCode } from '@/api/types';
 import { TOKEN_KEY } from '@/api/request';
 import { apiConfig } from '@/config/env';
 
@@ -31,33 +31,29 @@ export const getUserListApi = (current = 1, size = 20) => {
     return http.post<IPage<IUser>>('/user/list', { current, size });
 };
 
-/** 全量用户列表结果 */
-export interface IAllUsersResult {
-    users: IUser[];
-    total: number;
+/** 通讯录分组用户项（服务端仅返回安全字段，不含手机号、身份证等敏感信息） */
+export interface ILetterUser {
+    id: string;
+    /** 展示名称（优先真实姓名 name，为空取 userName） */
+    name: string;
+    /** 角色 value 列表（admin / manager / vip / normal） */
+    roles?: string[];
+    /** 个性签名 */
+    signature?: string;
+    /** 头像，url 为后端动态拼接的完整地址，可直接渲染 */
+    avatar?: IAvatar | null;
 }
 
-/**
- * 用户列表全量（循环翻页直至取完，供本地按首字母分组排序）
- * 服务端仅提供分页接口，逐页拉取后聚合
- */
-export const getAllUsersApi = async (): Promise<IAllUsersResult> => {
-    const size = 100;
-    const all: IUser[] = [];
-    let current = 1;
-    let pages = 1;
-    let total = 0;
-    while (current <= pages) {
-        const data = await getUserListApi(current, size);
-        const records = data.records ?? [];
-        // 单页无数据直接结束，防御 pages 异常导致死循环
-        if (!records.length) break;
-        all.push(...records);
-        total = data.total ?? all.length;
-        pages = data.pages || 1;
-        current += 1;
-    }
-    return { users: all, total };
+/** 通讯录分组（letter 字母升序，# 组排最后，组内按姓名拼音排序） */
+export interface IUserLetterGroup {
+    /** 姓氏拼音首字母 A-Z，无法识别（空名/数字/emoji 开头）归入 # */
+    letter: string;
+    users: ILetterUser[];
+}
+
+/** 用户列表按姓氏首字母分组（通讯录样式，登录即可访问；特殊姓氏多音字由服务端按姓氏读音修正） */
+export const getUserListLetterApi = () => {
+    return http.get<IUserLetterGroup[]>('/user/list/letter');
 };
 
 /** 更新用户信息（只能改自己，服务端忽略敏感字段） */
