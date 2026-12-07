@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import { DateModeEnum, IconConfig, useToast } from '@hy-app/ui';
+import { DateModeEnum, useToast } from '@hy-app/ui';
 import { editUserInfoApi, uploadAvatarApi } from '@/api/module/user';
 import { useToolsStore, useUserStore } from '@/store';
+import RegionPicker from './components/region-picker.vue';
+import SexSelector from './components/sex-selector.vue';
 
 definePage({
     style: {
@@ -82,12 +84,6 @@ const INPUT_STYLE = {
     borderRadius: '16rpx',
 };
 
-/** 性别选项：1 男 / 0 女 */
-const SEX_OPTIONS = [
-    { value: '1', label: '男', icon: IconConfig.MALE, color: toolsStore.themeColor },
-    { value: '0', label: '女', icon: IconConfig.FEMALE, color: '#EC4899' },
-];
-
 /** 学历选项（action-sheet 选择，避免手输错误） */
 const EDUCATION_OPTIONS = [
     '初中及以下',
@@ -153,132 +149,9 @@ onLoad(() => {
     }
 });
 
-/** 点击已选中的性别可取消选择 */
-const onSelectSex = (value: string) => {
-    form.sex = form.sex === value ? '' : value;
-};
-
 /** 学历选择回调 */
 const onSelectEducation = (payload: { item: { name: string } }) => {
     form.education = payload.item.name;
-};
-
-/** 省市区数据：china-division 官方行政区划包（jsdelivr 优先，unpkg 兼底） */
-const REGION_SOURCES = [
-    'https://cdn.jsdelivr.net/npm/china-division@2.7.0/dist/pca-code.json',
-    'https://unpkg.com/china-division@2.7.0/dist/pca-code.json',
-];
-const REGION_CACHE_KEY = 'region-pca-v1';
-
-type RegionOption = { label: string; value: string; children?: RegionOption[] };
-
-const showRegionPicker = ref(false);
-const regionLoading = ref(false);
-const regionOptions = ref<RegionOption[]>([]);
-
-/** hy-cascader v-model 结构：value/label 存名称，与 options 一致，用于打开时回显定位 */
-const regionValue = ref<{ value: string[]; label: string[] }>({
-    value: [],
-    label: [],
-});
-
-/** 所在地展示文本 */
-const regionText = computed(() =>
-    [form.province, form.city, form.counties].filter(Boolean).join(' ')
-);
-
-/** 打开选择器前，把表单已有值写入 v-model，实现回显定位（缺市/区的旧数据自动停在上一级） */
-const syncRegionValue = () => {
-    const names = [form.province, form.city, form.counties].filter(Boolean);
-    regionValue.value = { value: names, label: names };
-};
-
-/** 拉取省市区树：优先内存/本地缓存，均无则请求远程 JSON */
-const ensureRegionOptions = async () => {
-    if (regionOptions.value.length) {
-        syncRegionValue();
-        showRegionPicker.value = true;
-        return;
-    }
-    const cached = uni.getStorageSync(REGION_CACHE_KEY) as
-        RegionOption[] | null;
-    if (cached && cached.length) {
-        regionOptions.value = cached;
-        syncRegionValue();
-        showRegionPicker.value = true;
-        return;
-    }
-    regionLoading.value = true;
-    try {
-        const tree = await fetchRegionTree();
-        regionOptions.value = tree;
-        try {
-            uni.setStorageSync(REGION_CACHE_KEY, tree);
-        } catch {
-            /* 缓存超限不影响本次使用 */
-        }
-        syncRegionValue();
-        showRegionPicker.value = true;
-    } catch {
-        toast.warning('行政区划数据加载失败，请检查网络');
-    } finally {
-        regionLoading.value = false;
-    }
-};
-
-const fetchRegionTree = () =>
-    new Promise<RegionOption[]>((resolve, reject) => {
-        const trySource = (index: number) => {
-            if (index >= REGION_SOURCES.length) {
-                reject(new Error('all sources failed'));
-                return;
-            }
-            uni.request({
-                url: REGION_SOURCES[index],
-                method: 'GET',
-                timeout: 10000,
-                success: res => {
-                    const data = res.data as {
-                        name: string;
-                        children?: { name: string }[];
-                    }[];
-                    if (!Array.isArray(data) || !data.length) {
-                        trySource(index + 1);
-                        return;
-                    }
-                    // 映射为级联结构：value 存名称，表单直接落库
-                    const mapTree = (
-                        nodes: { name: string; children?: { name: string }[] }[]
-                    ): RegionOption[] =>
-                        nodes.map(node => ({
-                            label: node.name,
-                            value: node.name,
-                            ...(node.children
-                                ? { children: mapTree(node.children) }
-                                : {}),
-                        }));
-                    resolve(mapTree(data));
-                },
-                fail: () => trySource(index + 1),
-            });
-        };
-        trySource(0);
-    });
-
-/** 级联确认：拆分省/市/县区，并同步 v-model 供下次打开定位 */
-const onRegionConfirm = (payload: {
-    value: (string | number)[];
-    label: string[];
-}) => {
-    const [province = '', city = '', counties = ''] = payload.label;
-    form.province = province;
-    form.city = city;
-    form.counties = counties;
-    // options 的 value 恒为名称字符串，组件通用类型为 string | number，此处收窄
-    regionValue.value = {
-        value: payload.value as string[],
-        label: payload.label,
-    };
 };
 
 const submit = async () => {
@@ -354,45 +227,7 @@ const submit = async () => {
                     ></hy-textarea>
                 </hy-form-item>
                 <hy-form-item label="性别">
-                    <hy-flex
-                        wrap="wrap"
-                        align="center"
-                        :gap="10"
-                        :custom-style="{ padding: '8rpx 0' }"
-                    >
-                        <!-- 大触摸块（≥44px 目标），选中态主色填充 -->
-                        <view
-                            v-for="opt in SEX_OPTIONS"
-                            :key="opt.value"
-                            class="edit__sex--block"
-                            :class="{
-                                'edit__sex--block-on': form.sex === opt.value,
-                            }"
-                            :style="
-                                form.sex === opt.value
-                                    ? {
-                                          backgroundColor: opt.color,
-                                          borderColor: opt.color,
-                                      }
-                                    : {}
-                            "
-                            @tap="onSelectSex(opt.value)"
-                        >
-                            <hy-icon
-                                :name="opt.icon"
-                                :color="
-                                    form.sex === opt.value
-                                        ? '#ffffff'
-                                        : opt.color
-                                "
-                                size="16"
-                            ></hy-icon>
-                            <text>{{ opt.label }}</text>
-                        </view>
-                        <text v-if="!form.sex" class="edit__sex--tip"
-                            >点击选择，再次点击可取消</text
-                        >
-                    </hy-flex>
+                    <sex-selector v-model="form.sex"></sex-selector>
                 </hy-form-item>
             </hy-card>
 
@@ -413,22 +248,11 @@ const submit = async () => {
                     <text class="edit__group--desc">常驻地</text>
                 </hy-flex>
                 <hy-form-item label="所在地">
-                    <view class="edit__picker" @tap="ensureRegionOptions">
-                        <text
-                            class="edit__picker--value"
-                            :class="{
-                                'edit__picker--placeholder': !form.province,
-                            }"
-                        >
-                            {{ regionText || '请选择省 / 市 / 县区' }}
-                        </text>
-                        <hy-icon
-                            :name="regionLoading ? 'loading' : 'arrow-down'"
-                            color="#94A3B8"
-                            size="14"
-                            :is-rotate="regionLoading"
-                        ></hy-icon>
-                    </view>
+                    <region-picker
+                        v-model:province="form.province"
+                        v-model:city="form.city"
+                        v-model:counties="form.counties"
+                    ></region-picker>
                 </hy-form-item>
                 <hy-form-item label="详细地址">
                     <hy-input
@@ -562,15 +386,6 @@ const submit = async () => {
             @select="onSelectEducation"
         ></hy-action-sheet>
 
-        <!-- 省市区级联选择（china-division 官方 JSON 数据） -->
-        <hy-cascader
-            v-model="regionValue"
-            v-model:show="showRegionPicker"
-            :options="regionOptions"
-            title="选择所在地"
-            @confirm="onRegionConfirm"
-        ></hy-cascader>
-
         <!-- 悬浮保存按钮（sticky CTA + 安全区适配） -->
         <view class="edit__footer">
             <hy-button
@@ -678,36 +493,6 @@ const submit = async () => {
 
         &--placeholder {
             color: #94a3b8;
-        }
-    }
-
-    /* 性别大触摸块（flex 布局由 hy-flex 承担） */
-    &__sex {
-        &--block {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10rpx;
-            min-width: 160rpx;
-            height: 80rpx;
-            padding: 0 32rpx;
-            font-size: 26rpx;
-            color: #475569;
-            background: $hy-background;
-            border: 2rpx solid #bae6fd;
-            border-radius: 40rpx;
-            transition: all 0.2s ease;
-
-            &-on {
-                color: #ffffff;
-                font-weight: 600;
-                box-shadow: 0 8rpx 20rpx rgba($hy-primary, 0.3);
-            }
-        }
-
-        &--tip {
-            font-size: 22rpx;
-            color: #64748b;
         }
     }
 

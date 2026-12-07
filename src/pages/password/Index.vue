@@ -39,38 +39,6 @@ const confirmMismatch = computed(
     () => !!confirmPwd.value && confirmPwd.value !== newPwd.value
 );
 
-/** 强度检测规则 */
-const RULES = [
-    { label: '8位以上', test: (p: string) => p.length >= 8 },
-    { label: '小写字母', test: (p: string) => /[a-z]/.test(p) },
-    { label: '大写字母', test: (p: string) => /[A-Z]/.test(p) },
-    { label: '数字', test: (p: string) => /\d/.test(p) },
-    { label: '特殊符号', test: (p: string) => /[^a-zA-Z0-9]/.test(p) },
-];
-
-const passedCount = computed(
-    () => RULES.filter(r => r.test(newPwd.value)).length
-);
-
-/** 强度：-1 未输入 / 0 弱 / 1 中 / 2 强 */
-const strength = computed(() => {
-    const pwd = newPwd.value;
-    if (!pwd) return -1;
-    if (pwd.length < 6) return 0;
-    if (passedCount.value >= 5) return 2;
-    if (passedCount.value >= 3) return 1;
-    return 0;
-});
-
-const STRENGTH_META = [
-    { label: '弱', color: '#EF4444' },
-    { label: '中', color: '#F97316' },
-    { label: '强', color: '#22C55E' },
-] as const;
-
-/** 当前强度元信息（未输入时取弱档占位） */
-const strengthMeta = computed(() => STRENGTH_META[Math.max(strength.value, 0)]);
-
 const submit = async () => {
     if (!oldPwd.value || !newPwd.value) {
         toast.warning('请填写完整');
@@ -149,46 +117,8 @@ const submit = async () => {
                     @on-suffix="showNew = !showNew"
                 ></hy-input>
 
-                <!-- 强度条 -->
-                <view v-if="strength >= 0" class="pwd__strength">
-                    <view class="pwd__strength--bars">
-                        <view
-                            v-for="(meta, i) in STRENGTH_META"
-                            :key="meta.label"
-                            class="pwd__strength--bar"
-                            :style="
-                                strength >= i
-                                    ? { backgroundColor: strengthMeta.color }
-                                    : {}
-                            "
-                        ></view>
-                    </view>
-                    <text
-                        class="pwd__strength--label"
-                        :style="{ color: strengthMeta.color }"
-                    >
-                        {{ strengthMeta.label }}
-                    </text>
-                </view>
-
-                <!-- 规则达成项 -->
-                <view class="pwd__rules">
-                    <view
-                        v-for="rule in RULES"
-                        :key="rule.label"
-                        class="pwd__rules--item"
-                        :class="{ 'pwd__rules--item-on': rule.test(newPwd) }"
-                    >
-                        <hy-icon
-                            :name="
-                                rule.test(newPwd) ? 'check-circle' : 'circle'
-                            "
-                            :color="rule.test(newPwd) ? '#22C55E' : '#CBD5E1'"
-                            size="12"
-                        ></hy-icon>
-                        <text>{{ rule.label }}</text>
-                    </view>
-                </view>
+                <!-- 强度检测（共享组件） -->
+                <password-strength :password="newPwd"></password-strength>
             </view>
             <view class="pwd__field">
                 <text class="pwd__field--label">确认新密码</text>
@@ -315,52 +245,6 @@ const submit = async () => {
             }
 
             &-ok {
-                color: #22c55e;
-            }
-        }
-    }
-
-    &__strength {
-        display: flex;
-        align-items: center;
-        gap: 20rpx;
-        margin-top: 16rpx;
-
-        &--bars {
-            display: flex;
-            flex: 1;
-            gap: 10rpx;
-        }
-
-        &--bar {
-            flex: 1;
-            height: 10rpx;
-            background: #e2e8f0;
-            border-radius: 6rpx;
-            transition: background-color 0.2s;
-        }
-
-        &--label {
-            flex-shrink: 0;
-            font-size: 22rpx;
-            font-weight: 600;
-        }
-    }
-
-    &__rules {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12rpx 24rpx;
-        margin-top: 14rpx;
-
-        &--item {
-            display: flex;
-            align-items: center;
-            gap: 6rpx;
-            font-size: 20rpx;
-            color: #94a3b8;
-
-            &-on {
                 color: #22c55e;
             }
         }

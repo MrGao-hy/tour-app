@@ -12,8 +12,8 @@ const toolsStore = useToolsStore();
  * 金系徽章取自 ui-ux-pro-max Trust&Authority 规范（gold badge），黑金为最高等级
  */
 interface IProps {
-    /** 角色列表（后端 IRole[]） */
-    roles?: IRole[];
+    /** 角色列表（后端 IRole[]，或通讯录接口的 value 字符串数组） */
+    roles?: (IRole | string)[];
 }
 
 const props = withDefaults(defineProps<IProps>(), {
@@ -42,15 +42,32 @@ const ROLE_VIEWS: Record<string, IRoleView> = {
 };
 
 /** value 归一化：小写去分隔符，super_admin / super-admin / SuperAdmin 均命中 */
-const keyOf = (role: IRole) => (role.value || '').toLowerCase().replace(/[\s_-]/g, '');
+const keyOf = (role: IRole | string) =>
+    (typeof role === 'string' ? role : role.value || '')
+        .toLowerCase()
+        .replace(/[\s_-]/g, '');
+
+/** 字符串角色的兜底中文标签（通讯录接口只返回 value 列表，无 label） */
+const STRING_ROLE_LABELS: Record<string, string> = {
+    superadmin: '超级管理员',
+    admin: '管理员',
+    manager: '管理员',
+    vip: 'VIP',
+    normal: '普通用户',
+};
 
 /** 权限最高的角色（同级取先返回的），无角色返回 null 不渲染 */
 const topRoleView = computed(() => {
     let best: { label: string; view: IRoleView } | null = null;
     for (const role of props.roles) {
-        const view = ROLE_VIEWS[keyOf(role)] ?? ROLE_VIEWS.normal;
+        const key = keyOf(role);
+        const view = ROLE_VIEWS[key] ?? ROLE_VIEWS.normal;
+        const label =
+            typeof role === 'string'
+                ? STRING_ROLE_LABELS[key] ?? role
+                : role.label;
         if (!best || view.priority > best.view.priority) {
-            best = { label: role.label, view };
+            best = { label, view };
         }
     }
     return best;

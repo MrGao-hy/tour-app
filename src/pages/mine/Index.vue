@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
-import { useMessage, useToast } from '@hy-app/ui';
+import { IconConfig, useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getUserDailyApi } from '@/api/module/daily';
 import { uploadAvatarApi } from '@/api/module/user';
 import type { IDailyShare } from '@/api/types';
 import { useToolsStore, useUserStore } from '@/store';
+import ProfileCard from './components/profile-card.vue';
+import ShareCard from './components/share-card.vue';
 
 definePage({
     style: {
@@ -25,8 +27,6 @@ const pageNo = ref(1);
 const pages = ref(1);
 const total = ref(0);
 const loadingMore = ref(false);
-
-const avatarUrl = computed(() => userStore.userInfo?.avatar?.url ?? '');
 
 const coverOf = (share: IDailyShare) => {
     const first = share.files?.[0];
@@ -171,37 +171,12 @@ const goPublish = () => {
         <!-- 已登录 -->
         <template v-else>
             <!-- 个人信息卡片（点击进入个人主页；头像/编辑按钮 stop 阻断冒泡） -->
-            <view class="mine__profile" @tap="goUserDetail">
-                <view class="mine__avatar" @tap.stop="changeAvatar">
-                    <hy-avatar :src="avatarUrl" size="large"></hy-avatar>
-                    <view class="mine__avatar--edit">
-                        <hy-icon name="camera" color="#fff" size="12"></hy-icon>
-                    </view>
-                </view>
-                <view class="mine__profile--info">
-                    <view class="mine__profile--name-row">
-                        <view
-                            @tap.stop="goProfileEdit"
-                            style="display: flex; gap: 5px"
-                        >
-                            <text class="mine__profile--name">{{
-                                userStore.userInfo?.name ||
-                                userStore.userInfo?.userName ||
-                                '旅行者'
-                            }}</text>
-                            <hy-icon name="write" size="18" bold></hy-icon>
-                        </view>
-                        <role-tag :roles="userStore.userInfo?.roles"></role-tag>
-                    </view>
-                    <text class="mine__profile--signature">{{
-                        userStore.userInfo?.signature ||
-                        '这个人很懒，什么都没留下'
-                    }}</text>
-                    <text class="mine__profile--meta"
-                        >账号：{{ userStore.userInfo?.userName }}</text
-                    >
-                </view>
-            </view>
+            <profile-card
+                :user="userStore.userInfo"
+                @tap="goUserDetail"
+                @avatar="changeAvatar"
+                @edit="goProfileEdit"
+            ></profile-card>
 
             <!-- 统计 -->
             <view class="mine__stat">
@@ -217,46 +192,15 @@ const goPublish = () => {
                 @scroll-right="loadShares(false)"
             >
                 <view class="mine__grid--track">
-                    <view
+                    <share-card
                         v-for="share in shares"
                         :key="share.id"
-                        class="mine__grid--item"
+                        :cover="coverOf(share)"
+                        :is-video="share.files?.[0]?.fileType === 'video'"
+                        :title="share.title"
                         @tap="goDetail(share)"
-                    >
-                        <hy-image
-                            :src="coverOf(share)"
-                            width="100%"
-                            height="400rpx"
-                            mode="aspectFill"
-                            bg-color="#E2E8F0"
-                            radius="16"
-                        ></hy-image>
-                        <!-- 视频标识 -->
-                        <view
-                            v-if="share.files?.[0]?.fileType === 'video'"
-                            class="mine__grid--video-tag"
-                        >
-                            <hy-icon
-                                name="right"
-                                color="#fff"
-                                size="10"
-                            ></hy-icon>
-                        </view>
-                        <!-- 删除按钮 -->
-                        <view
-                            class="mine__grid--delete"
-                            @tap.stop="removeShare(share)"
-                        >
-                            <hy-icon
-                                name="close"
-                                color="#fff"
-                                size="10"
-                            ></hy-icon>
-                        </view>
-                        <text class="mine__grid--title">{{
-                            share.title || '无标题'
-                        }}</text>
-                    </view>
+                        @delete="removeShare(share)"
+                    ></share-card>
                 </view>
             </hy-scroll-list>
             <hy-empty
@@ -307,11 +251,10 @@ const goPublish = () => {
 
             <!-- 浮动发布 -->
             <hy-float-button
-                icon="camera"
+                :inactive-icon="IconConfig.CAMERA"
                 position="right-bottom"
                 :gap="{ left: 24, right: 24, top: 24, bottom: 24 }"
-                bg-color="#F97316"
-                icon-color="#ffffff"
+                :expandable="false"
                 @click="goPublish"
             ></hy-float-button>
         </template>
@@ -353,64 +296,6 @@ const goPublish = () => {
         }
     }
 
-    &__profile {
-        display: flex;
-        align-items: center;
-        gap: 28rpx;
-        padding: 40rpx 24rpx;
-        background: #fff;
-        border-radius: 28rpx;
-        box-shadow: 0 8rpx 40rpx rgba($hy-primary, 0.08);
-
-        &--info {
-            display: flex;
-            flex: 1;
-            flex-direction: column;
-            gap: 10rpx;
-        }
-
-        &--name-row {
-            display: flex;
-            align-items: center;
-            gap: 16rpx;
-        }
-
-        &--name {
-            font-size: 34rpx;
-            font-weight: 700;
-            color: #0c4a6e;
-        }
-
-        &--signature {
-            font-size: 24rpx;
-            color: #64748b;
-        }
-
-        &--meta {
-            font-size: 22rpx;
-            color: #94a3b8;
-        }
-    }
-
-    &__avatar {
-        position: relative;
-
-        &--edit {
-            position: absolute;
-            right: 0;
-            bottom: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 40rpx;
-            height: 40rpx;
-            background: $hy-primary;
-            border: 4rpx solid #fff;
-            border-radius: 50%;
-            box-sizing: content-box;
-        }
-    }
-
     &__stat {
         display: flex;
         align-items: baseline;
@@ -429,54 +314,13 @@ const goPublish = () => {
         }
     }
 
-    /* 横滑轨道（hy-scroll-list 为 virtualHost 组件，外部 class 不生效，样式仅作用于插槽内元素） */
+    /* 横滑轨道（hy-scroll-list 为 virtualHost 组件，外部 class 不生效，样式仅作用于插槽内元素；
+       格子项样式已内聚到 share-card 组件） */
     &__grid {
         &--track {
             /* 内联 flex：宽度随内容撑开，驱动横向滚动 */
             display: inline-flex;
             gap: 16rpx;
-        }
-
-        &--item {
-            position: relative;
-            width: 280rpx;
-            flex-shrink: 0;
-        }
-
-        &--video-tag {
-            position: absolute;
-            top: 12rpx;
-            left: 12rpx;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 40rpx;
-            height: 40rpx;
-            background: rgba(0, 0, 0, 0.55);
-            border-radius: 50%;
-        }
-
-        &--delete {
-            position: absolute;
-            top: 8rpx;
-            right: 8rpx;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 36rpx;
-            height: 36rpx;
-            background: rgba(0, 0, 0, 0.55);
-            border-radius: 50%;
-        }
-
-        &--title {
-            display: block;
-            margin-top: 10rpx;
-            overflow: hidden;
-            font-size: 22rpx;
-            color: #334155;
-            text-overflow: ellipsis;
-            white-space: nowrap;
         }
     }
 

@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useToast } from '@hy-app/ui';
 import { registerApi } from '@/api/module/user';
 import { useToolsStore } from '@/store';
+import FormField from './components/form-field.vue';
 
 definePage({
     style: {
@@ -53,38 +54,6 @@ const showConfirm = ref(false);
 const confirmMismatch = computed(
     () => !!form.confirmPassword && form.confirmPassword !== form.password
 );
-
-/** 强度检测规则（与修改密码页保持一致） */
-const RULES = [
-    { label: '8位以上', test: (p: string) => p.length >= 8 },
-    { label: '小写字母', test: (p: string) => /[a-z]/.test(p) },
-    { label: '大写字母', test: (p: string) => /[A-Z]/.test(p) },
-    { label: '数字', test: (p: string) => /\d/.test(p) },
-    { label: '特殊符号', test: (p: string) => /[^a-zA-Z0-9]/.test(p) },
-];
-
-const passedCount = computed(
-    () => RULES.filter(r => r.test(form.password)).length
-);
-
-/** 强度：-1 未输入 / 0 弱 / 1 中 / 2 强 */
-const strength = computed(() => {
-    const pwd = form.password;
-    if (!pwd) return -1;
-    if (pwd.length < 6) return 0;
-    if (passedCount.value >= 5) return 2;
-    if (passedCount.value >= 3) return 1;
-    return 0;
-});
-
-const STRENGTH_META = [
-    { label: '弱', color: '#EF4444' },
-    { label: '中', color: '#F97316' },
-    { label: '强', color: '#22C55E' },
-] as const;
-
-/** 当前强度元信息（未输入时取弱档占位） */
-const strengthMeta = computed(() => STRENGTH_META[Math.max(strength.value, 0)]);
 
 /** 单字段校验规则，返回错误文案（空字符串表示通过） */
 const VALIDATORS: Partial<Record<keyof IRegisterForm, () => string>> = {
@@ -185,11 +154,7 @@ const goLogin = () => {
             <!-- 基本信息 -->
             <text class="register__section--title">基本信息</text>
 
-            <view class="register__field">
-                <view class="register__field--label">
-                    <text>用户名</text>
-                    <text class="register__field--required">*</text>
-                </view>
+            <form-field label="用户名" required :error="errors.userName">
                 <hy-input
                     v-model="form.userName"
                     placeholder="3-20 个字符"
@@ -199,17 +164,9 @@ const goLogin = () => {
                     :custom-style="INPUT_STYLE"
                     @blur="validateField('userName')"
                 ></hy-input>
-                <view v-if="errors.userName" class="register__field--error">
-                    <hy-icon name="info" color="#EF4444" size="12"></hy-icon>
-                    <text>{{ errors.userName }}</text>
-                </view>
-            </view>
+            </form-field>
 
-            <view class="register__field">
-                <view class="register__field--label">
-                    <text>手机号</text>
-                    <text class="register__field--optional">选填</text>
-                </view>
+            <form-field label="手机号" optional :error="errors.phone">
                 <hy-input
                     v-model="form.phone"
                     type="number"
@@ -219,22 +176,14 @@ const goLogin = () => {
                     :custom-style="INPUT_STYLE"
                     @blur="validateField('phone')"
                 ></hy-input>
-                <view v-if="errors.phone" class="register__field--error">
-                    <hy-icon name="info" color="#EF4444" size="12"></hy-icon>
-                    <text>{{ errors.phone }}</text>
-                </view>
-            </view>
+            </form-field>
 
             <!-- 安全设置 -->
             <text class="register__section--title register__section--title-gap"
                 >安全设置</text
             >
 
-            <view class="register__field">
-                <view class="register__field--label">
-                    <text>密码</text>
-                    <text class="register__field--required">*</text>
-                </view>
+            <form-field label="密码" required :error="errors.password">
                 <hy-input
                     v-model="form.password"
                     :password="!showPwd"
@@ -250,66 +199,13 @@ const goLogin = () => {
                     @blur="validateField('password')"
                 ></hy-input>
 
-                <!-- 强度条 -->
-                <view v-if="strength >= 0" class="register__strength">
-                    <view class="register__strength--bars">
-                        <view
-                            v-for="(meta, i) in STRENGTH_META"
-                            :key="meta.label"
-                            class="register__strength--bar"
-                            :style="
-                                strength >= i
-                                    ? { backgroundColor: strengthMeta.color }
-                                    : {}
-                            "
-                        ></view>
-                    </view>
-                    <text
-                        class="register__strength--label"
-                        :style="{ color: strengthMeta.color }"
-                    >
-                        {{ strengthMeta.label }}
-                    </text>
-                </view>
+                <!-- 强度检测（共享组件，与修改密码页口径一致） -->
+                <password-strength
+                    :password="form.password"
+                ></password-strength>
+            </form-field>
 
-                <!-- 规则达成项 -->
-                <view class="register__rules">
-                    <view
-                        v-for="rule in RULES"
-                        :key="rule.label"
-                        class="register__rules--item"
-                        :class="{
-                            'register__rules--item-on': rule.test(
-                                form.password
-                            ),
-                        }"
-                    >
-                        <hy-icon
-                            :name="
-                                rule.test(form.password)
-                                    ? 'check-circle'
-                                    : 'circle'
-                            "
-                            :color="
-                                rule.test(form.password) ? '#22C55E' : '#CBD5E1'
-                            "
-                            size="12"
-                        ></hy-icon>
-                        <text>{{ rule.label }}</text>
-                    </view>
-                </view>
-
-                <view v-if="errors.password" class="register__field--error">
-                    <hy-icon name="info" color="#EF4444" size="12"></hy-icon>
-                    <text>{{ errors.password }}</text>
-                </view>
-            </view>
-
-            <view class="register__field">
-                <view class="register__field--label">
-                    <text>确认密码</text>
-                    <text class="register__field--required">*</text>
-                </view>
+            <form-field label="确认密码" required>
                 <hy-input
                     v-model="form.confirmPassword"
                     :password="!showConfirm"
@@ -325,7 +221,7 @@ const goLogin = () => {
                     @blur="validateField('confirmPassword')"
                 ></hy-input>
                 <!-- 字段旁即时反馈（图标 + 文字，不只靠颜色传达） -->
-                <view v-if="confirmMismatch" class="register__field--error">
+                <view v-if="confirmMismatch" class="register__feedback--err">
                     <hy-icon
                         name="close-circle"
                         color="#EF4444"
@@ -335,7 +231,7 @@ const goLogin = () => {
                 </view>
                 <view
                     v-else-if="form.confirmPassword"
-                    class="register__field--feedback"
+                    class="register__feedback--ok"
                 >
                     <hy-icon
                         name="check-circle"
@@ -344,7 +240,7 @@ const goLogin = () => {
                     ></hy-icon>
                     <text>两次输入一致</text>
                 </view>
-            </view>
+            </form-field>
         </hy-card>
 
         <!-- 温和引导提示（图标 + 文字 info 条） -->
@@ -436,93 +332,20 @@ const goLogin = () => {
         }
     }
 
-    &__field {
-        padding: 16rpx 0;
-
-        &--label {
-            display: flex;
-            align-items: center;
-            gap: 8rpx;
-            margin-bottom: 10rpx;
-            font-size: 24rpx;
-            color: #475569;
-        }
-
-        &--required {
-            color: #ef4444;
-        }
-
-        &--optional {
-            padding: 2rpx 12rpx;
-            font-size: 20rpx;
-            color: #94a3b8;
-            background: #f1f5f9;
-            border-radius: 8rpx;
-        }
-
-        /* 图标 + 文字组合反馈（不只靠颜色传达） */
-        &--error,
-        &--feedback {
-            display: flex;
-            align-items: center;
-            gap: 8rpx;
-            margin-top: 8rpx;
-            font-size: 22rpx;
-        }
-
-        &--error {
-            color: #ef4444;
-        }
-
-        &--feedback {
-            color: #22c55e;
-        }
-    }
-
-    &__strength {
+    /* 确认密码即时反馈（图标 + 文字，不只靠颜色传达；错误就近提示由 form-field 承担） */
+    &__feedback {
         display: flex;
         align-items: center;
-        gap: 20rpx;
-        margin-top: 16rpx;
+        gap: 8rpx;
+        margin-top: 8rpx;
+        font-size: 22rpx;
 
-        &--bars {
-            display: flex;
-            flex: 1;
-            gap: 10rpx;
+        &--err {
+            color: #ef4444;
         }
 
-        &--bar {
-            flex: 1;
-            height: 10rpx;
-            background: #e2e8f0;
-            border-radius: 6rpx;
-            transition: background-color 0.2s;
-        }
-
-        &--label {
-            flex-shrink: 0;
-            font-size: 22rpx;
-            font-weight: 600;
-        }
-    }
-
-    &__rules {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12rpx 24rpx;
-        margin-top: 14rpx;
-
-        &--item {
-            display: flex;
-            align-items: center;
-            gap: 6rpx;
-            font-size: 20rpx;
-            color: #94a3b8;
-            transition: color 0.2s;
-
-            &-on {
-                color: #22c55e;
-            }
+        &--ok {
+            color: #22c55e;
         }
     }
 

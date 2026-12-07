@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
-import { useMessage, useToast } from '@hy-app/ui';
+import { IconConfig, useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getAllDailyApi } from '@/api/module/daily';
 import type { IDailyShare } from '@/api/types';
 import { useToolsStore, useUserStore } from '@/store';
+import FeedItem from './components/feed-item.vue';
 
 definePage({
     style: {
@@ -16,7 +17,6 @@ const toast = useToast();
 const message = useMessage();
 const toolsStore = useToolsStore();
 const userStore = useUserStore();
-const instance = getCurrentInstance();
 
 const PAGE_SIZE = 5;
 
@@ -28,30 +28,41 @@ const loadingFirst = ref(false);
 const loadingMore = ref(false);
 /** 视口可用高度（windowHeight 已排除 tabBar） */
 const mediaHeight = ref(667);
-/** 正在播放中的视频（share.id -> playing） */
-const playingMap = ref<Record<string, boolean>>({});
-/** 图文分享的多图滑动索引（share.id -> index） */
-const imageIndexMap = ref<Record<string, number>>({});
 
 const hasMore = computed(() => pageNo.value < pages.value);
 const isEmpty = computed(() => !loadingFirst.value && list.value.length === 0);
 
-/** 当前项首个文件的类型 */
-const fileTypeOf = (share: IDailyShare) =>
-    share.files?.[0]?.fileType ?? 'image';
-const imageUrlsOf = (share: IDailyShare) =>
-    (share.files ?? [])
-        .filter(f => f.fileType === 'image')
-        .map(f => f.url ?? '');
-const avatarUrlOf = (share: IDailyShare) => share.avatar?.url ?? '';
-const videoIdOf = (share: IDailyShare) => `feed_video_${share.id}`;
-const imageIndexOf = (share: IDailyShare) => imageIndexMap.value[share.id] ?? 0;
+/* ==================== 子组件实例：播放控制 ==================== */
 
-/** 是否本人的分享或管理员（可删除） */
-const canDelete = (share: IDailyShare) => {
-    if (!userStore.isLogin) return false;
-    return share.userId === userStore.userInfo?.id || userStore.isAdmin;
+/** feed-item 通过 defineExpose 暴露的播放控制 */
+interface FeedItemExpose {
+    play: () => void;
+    pause: () => void;
+}
+
+/** 已渲染的 feed-item 实例（share.id -> instance，仅当前项与相邻项在渲染） */
+const itemRefs = new Map<string, FeedItemExpose>();
+
+const setItemRef = (id: string, el: unknown) => {
+    const inst = el as FeedItemExpose | null;
+    if (inst) itemRefs.set(id, inst);
+    else itemRefs.delete(id);
 };
+
+const playAt = (index: number) => {
+    const share = list.value[index];
+    if (!share) return;
+    // 非视频项由组件内部 no-op
+    itemRefs.get(share.id)?.play();
+};
+
+const pauseAt = (index: number) => {
+    const share = list.value[index];
+    if (!share) return;
+    itemRefs.get(share.id)?.pause();
+};
+
+/* ==================== 数据加载 ==================== */
 
 const calcHeight = () => {
     const { windowHeight } = uni.getSystemInfoSync();
@@ -72,7 +83,6 @@ const loadFirst = async () => {
         pageNo.value = data.current || 1;
         pages.value = data.pages || 1;
         current.value = 0;
-        playingMap.value = {};
         await nextTick();
         playAt(0);
     } catch {
@@ -98,23 +108,12 @@ const loadMore = async () => {
     }
 };
 
-const playAt = (index: number) => {
-    const share = list.value[index];
-    if (!share || fileTypeOf(share) !== 'video') return;
-    uni.createVideoContext(videoIdOf(share), instance?.proxy)?.play();
-};
-
-const pauseAt = (index: number) => {
-    const share = list.value[index];
-    if (!share || fileTypeOf(share) !== 'video') return;
-    uni.createVideoContext(videoIdOf(share), instance?.proxy)?.pause();
-};
+/* ==================== 交互与导航 ==================== */
 
 const onSwiperChange = (e: { detail: { current: number } }) => {
     const prev = current.value;
     const next = e.detail.current;
     current.value = next;
-    playingMap.value = {};
     pauseAt(prev);
     playAt(next);
     // 接近末尾时预加载下一页
@@ -123,42 +122,12 @@ const onSwiperChange = (e: { detail: { current: number } }) => {
     }
 };
 
-/** 图文多图左右滑动 */
-const onImageSwiperChange = (
-    share: IDailyShare,
-    e: { detail: { current: number } }
-) => {
-    imageIndexMap.value = {
-        ...imageIndexMap.value,
-        [share.id]: e.detail.current,
-    };
-};
-
-/** 单击切换播放/暂停（仅视频） */
-const togglePlay = (share: IDailyShare) => {
-    if (fileTypeOf(share) !== 'video') return;
-    const ctx = uni.createVideoContext(videoIdOf(share), instance?.proxy);
-    if (playingMap.value[share.id]) {
-        ctx?.pause();
-    } else {
-        ctx?.play();
-    }
-};
-
-const onVideoPlay = (share: IDailyShare) => {
-    playingMap.value = { ...playingMap.value, [share.id]: true };
-};
-
-const onVideoPause = (share: IDailyShare) => {
-    playingMap.value = { ...playingMap.value, [share.id]: false };
-};
-
 /** 头像点击：进入用户主页 */
 const goUserPage = (share: IDailyShare) => {
     uni.navigateTo({ url: `/pages/user/Index?id=${share.userId}` });
 };
 
-/** 悬浮按钮：去发布 */
+/** 悬浮按钮：去发布（未登录先登录） */
 const onPublish = () => {
     if (!userStore.isLogin) {
         uni.navigateTo({ url: '/pages/login/Index' });
@@ -167,13 +136,19 @@ const onPublish = () => {
     uni.navigateTo({ url: '/pages/publish/Index' });
 };
 
-/** 顶部头像：未登录去登录，已登录去我的页面 */
-const onHeaderUser = () => {
-    if (!userStore.isLogin) {
-        uni.navigateTo({ url: '/pages/login/Index' });
+/** 空状态按钮：未登录去登录，已登录去发布 */
+const onEmptyAction = () => {
+    if (userStore.isLogin) {
+        onPublish();
         return;
     }
-    uni.switchTab({ url: '/pages/mine/Index' });
+    uni.navigateTo({ url: '/pages/login/Index' });
+};
+
+/** 是否本人的分享或管理员（可删除） */
+const canDelete = (share: IDailyShare) => {
+    if (!userStore.isLogin) return false;
+    return share.userId === userStore.userInfo?.id || userStore.isAdmin;
 };
 
 /** 删除分享（本人或管理员） */
@@ -232,125 +207,16 @@ loadFirst();
                     class="feed__item"
                 >
                     <!-- 只渲染当前项与相邻项，避免多个视频同时加载 -->
-                    <template v-if="Math.abs(index - current) <= 1">
-                        <!-- 视频类型：全屏播放 -->
-                        <video
-                            v-if="fileTypeOf(share) === 'video'"
-                            :id="videoIdOf(share)"
-                            class="feed__video"
-                            :src="share.files?.[0]?.url"
-                            loop
-                            :controls="false"
-                            :show-center-play-btn="false"
-                            object-fit="contain"
-                            play-strategy="1"
-                            @tap="togglePlay(share)"
-                            @play="onVideoPlay(share)"
-                            @pause="onVideoPause(share)"
-                        ></video>
-                        <!-- 视频未播放时的引导遮罩（浏览器自动播放限制兜底） -->
-                        <view
-                            v-if="
-                                fileTypeOf(share) === 'video' &&
-                                !playingMap[share.id] &&
-                                index === current
-                            "
-                            class="feed__play-mask"
-                            @tap="togglePlay(share)"
-                        >
-                            <view class="feed__play-mask--triangle"></view>
-                        </view>
-
-                        <!-- 图文类型：多图左右滑动 -->
-                        <swiper
-                            v-else-if="fileTypeOf(share) === 'image'"
-                            class="feed__gallery"
-                            :current="imageIndexOf(share)"
-                            :duration="250"
-                            @change="onImageSwiperChange(share, $event)"
-                        >
-                            <swiper-item
-                                v-for="(url, imgIndex) in imageUrlsOf(share)"
-                                :key="imgIndex"
-                            >
-                                <view class="feed__gallery--image">
-                                    <hy-image
-                                        :src="url"
-                                        width="100%"
-                                        height="100%"
-                                        mode="aspectFill"
-                                        bg-color="#0F172A"
-                                    ></hy-image>
-                                </view>
-                            </swiper-item>
-                        </swiper>
-
-                        <!-- 多图指示器 -->
-                        <view
-                            v-if="
-                                fileTypeOf(share) === 'image' &&
-                                imageUrlsOf(share).length > 1
-                            "
-                            class="feed__dots"
-                        >
-                            <view
-                                v-for="(url, imgIndex) in imageUrlsOf(share)"
-                                :key="imgIndex"
-                                class="feed__dots--dot"
-                                :class="{
-                                    'feed__dots--dot-active':
-                                        imgIndex === imageIndexOf(share),
-                                }"
-                            ></view>
-                        </view>
-                    </template>
+                    <feed-item
+                        v-if="Math.abs(index - current) <= 1"
+                        :ref="el => setItemRef(share.id, el)"
+                        :share="share"
+                        :active="index === current"
+                        :can-delete="canDelete(share)"
+                        @user="goUserPage(share)"
+                        @delete="onDelete(share)"
+                    ></feed-item>
                     <view v-else class="feed__placeholder"></view>
-
-                    <!-- 媒体上的文案区（白字 + 渐变遮罩，媒体内容不可控故保持白字） -->
-                    <view class="feed__info">
-                        <text class="feed__info--user"
-                            >@{{ share.userName || '旅行者' }}</text
-                        >
-                        <text v-if="share.title" class="feed__info--title"
-                            ># {{ share.title }}</text
-                        >
-                        <text
-                            v-if="share.content"
-                            class="feed__info--content"
-                            >{{ share.content }}</text
-                        >
-                        <view class="feed__info--meta">
-                            <text>{{ share.createTime }}</text>
-                            <text v-if="share.fileCount"
-                                >{{ share.fileCount }} 个文件</text
-                            >
-                        </view>
-                    </view>
-
-                    <!-- 右侧操作栏 -->
-                    <view class="feed__actions">
-                        <view
-                            class="feed__actions--avatar"
-                            @tap.stop="goUserPage(share)"
-                        >
-                            <hy-avatar
-                                :src="avatarUrlOf(share)"
-                                size="small"
-                            ></hy-avatar>
-                        </view>
-                        <view
-                            v-if="canDelete(share)"
-                            class="feed__actions--btn"
-                            @tap.stop="onDelete(share)"
-                        >
-                            <hy-icon
-                                name="delete"
-                                color="rgba(255,255,255,0.92)"
-                                size="24"
-                            ></hy-icon>
-                            <text class="feed__actions--label">删除</text>
-                        </view>
-                    </view>
                 </swiper-item>
             </swiper>
 
@@ -367,7 +233,7 @@ loadFirst();
                     text: userStore.isLogin ? '去发布' : '去登录',
                     shape: 'circle',
                 }"
-                @click="userStore.isLogin ? onPublish() : onHeaderUser()"
+                @click="onEmptyAction"
             ></hy-empty>
 
             <!-- 首屏加载 -->
@@ -383,14 +249,11 @@ loadFirst();
             </view>
         </view>
 
-        <!-- 悬浮发布按钮（活力橙） -->
         <hy-float-button
-            icon="camera"
+            :inactive-icon="IconConfig.CAMERA"
             position="left-bottom"
             :gap="{ left: 24, right: 24, top: 24, bottom: 124 }"
-            bg-color="#F97316"
-            icon-color="#ffffff"
-            :shadow="true"
+            :expandable="false"
             @click="onPublish"
         ></hy-float-button>
     </view>
@@ -418,204 +281,10 @@ loadFirst();
         height: 100%;
     }
 
-    &__item {
-        position: relative;
-        background-color: #0f172a;
-    }
-
-    &__video {
-        width: 100%;
-        height: 100%;
-    }
-
-    &__play-mask {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 120rpx;
-        height: 120rpx;
-        background: rgba(15, 23, 42, 0.5);
-        border-radius: 50%;
-
-        &--triangle {
-            width: 0;
-            height: 0;
-            margin-left: 10rpx;
-            border-style: solid;
-            border-width: 24rpx 0 24rpx 40rpx;
-            border-color: transparent transparent transparent
-                rgba(255, 255, 255, 0.9);
-        }
-    }
-
-    &__gallery {
-        width: 100%;
-        height: 100%;
-
-        &--image {
-            width: 100%;
-            height: 100%;
-        }
-    }
-
-    &__dots {
-        position: absolute;
-        top: calc(env(safe-area-inset-top) + 24rpx);
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 20;
-        display: flex;
-        gap: 12rpx;
-        padding: 10rpx 20rpx;
-        background: rgba(15, 23, 42, 0.35);
-        border-radius: 24rpx;
-
-        &--dot {
-            width: 12rpx;
-            height: 12rpx;
-            background: rgba(255, 255, 255, 0.4);
-            border-radius: 50%;
-            transition: all 0.2s;
-
-            &-active {
-                width: 32rpx;
-                background: #fff;
-                border-radius: 12rpx;
-            }
-        }
-    }
-
     &__placeholder {
         width: 100%;
         height: 100%;
         background-color: #0f172a;
-    }
-
-    &__info {
-        position: absolute;
-        bottom: 40rpx;
-        left: 32rpx;
-        z-index: 10;
-        display: flex;
-        flex-direction: column;
-        gap: 12rpx;
-        width: 520rpx;
-        padding: 24rpx;
-        background: linear-gradient(
-            to top,
-            rgba(15, 23, 42, 0.55),
-            rgba(15, 23, 42, 0)
-        );
-        border-radius: 20rpx;
-
-        &--user {
-            font-size: 30rpx;
-            font-weight: 600;
-            color: #fff;
-        }
-
-        &--title {
-            font-size: 28rpx;
-            font-weight: 600;
-            color: #fff;
-        }
-
-        &--content {
-            display: -webkit-box;
-            overflow: hidden;
-            font-size: 26rpx;
-            line-height: 1.5;
-            color: rgba(255, 255, 255, 0.88);
-            text-overflow: ellipsis;
-            word-break: break-all;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: 3;
-        }
-
-        &--meta {
-            display: flex;
-            gap: 24rpx;
-            font-size: 22rpx;
-            color: rgba(255, 255, 255, 0.6);
-        }
-    }
-
-    &__actions {
-        position: absolute;
-        right: 24rpx;
-        bottom: 60rpx;
-        z-index: 10;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 36rpx;
-
-        &--avatar {
-            padding: 4rpx;
-            border: 2rpx solid rgba(255, 255, 255, 0.8);
-            border-radius: 50%;
-        }
-
-        &--btn {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 6rpx;
-            padding: 14rpx;
-            background: rgba(15, 23, 42, 0.35);
-            border-radius: 18rpx;
-        }
-
-        &--label {
-            font-size: 20rpx;
-            color: rgba(255, 255, 255, 0.92);
-        }
-    }
-
-    &__empty {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 32rpx;
-        width: 100%;
-        height: 100%;
-        background-color: $hy-background;
-
-        /* hy-empty 弹性收缩，保证按钮不被推出容器 */
-        &--empty-wrap {
-            display: flex;
-            flex: 1;
-            align-items: center;
-            justify-content: center;
-            min-height: 0;
-            width: 100%;
-        }
-
-        &--btn {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 320rpx;
-            height: 88rpx;
-            background: $hy-primary;
-            border-radius: 44rpx;
-            box-shadow: 0 8rpx 24rpx rgba($hy-primary, 0.35);
-
-            &:active {
-                opacity: 0.85;
-            }
-        }
-
-        &--btn-text {
-            font-size: 28rpx;
-            font-weight: 600;
-            color: #fff;
-        }
     }
 
     &__loading {

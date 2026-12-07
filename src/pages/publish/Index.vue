@@ -12,6 +12,7 @@ import {
     type ChunkUploadHandle,
 } from '@/utils/chunk-upload';
 import type { IUploadFileRecord } from '@/api/types';
+import UploadProgress from './components/upload-progress.vue';
 
 definePage({
     style: {
@@ -126,7 +127,8 @@ const startChunkUpload = async () => {
         if (err === CHUNK_UPLOAD_CANCELED) {
             toast.show('已取消上传');
         } else {
-            toast.warning('上传中断，已传部分已保留，重新发布将自动续传');
+            const reason = typeof err === 'string' && err ? err : err instanceof Error ? err.message : '';
+            toast.warning(reason || '上传中断，已传部分已保留，重新发布将自动续传');
         }
     } finally {
         activeHandles = [];
@@ -249,20 +251,14 @@ const onFooterClick = () => {
             </view>
         </hy-card>
 
-        <!-- 上传进度 -->
-        <view v-if="publishing && (progress > 0 || paused)" class="publish__progress">
-            <hy-line-progress :percentage="progress" height="8" :active-color="toolsStore.themeColor"></hy-line-progress>
-            <text class="publish__progress--text">
-                {{
-                    submitting
-                        ? '正在发布...'
-                        : paused
-                          ? `已暂停 ${progress}%，继续发布将从断点续传`
-                          : `上传中 ${progress}%`
-                }}
-            </text>
-            <text v-if="publishing && !paused && !submitting" class="publish__progress--action" @click="handlePause">暂停</text>
-        </view>
+        <!-- 上传进度（显隐由页面控制） -->
+        <upload-progress
+            v-if="publishing && (progress > 0 || paused)"
+            :progress="progress"
+            :paused="paused"
+            :submitting="submitting"
+            @pause="handlePause"
+        ></upload-progress>
 
         <!-- 发布按钮 -->
         <view class="publish__footer">
@@ -311,24 +307,6 @@ const onFooterClick = () => {
         margin-top: 12rpx;
         font-size: 22rpx;
         color: #94a3b8;
-    }
-
-    &__progress {
-        margin-bottom: 32rpx;
-
-        &--text {
-            display: block;
-            margin-top: 12rpx;
-            font-size: 22rpx;
-            color: #64748b;
-        }
-
-        &--action {
-            display: inline-block;
-            margin-top: 12rpx;
-            font-size: 24rpx;
-            color: #0ea5e9;
-        }
     }
 
     &__footer {
