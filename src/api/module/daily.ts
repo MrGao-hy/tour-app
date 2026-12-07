@@ -1,5 +1,5 @@
 import http from '@/api/request';
-import type { IDailyShare, IPage, IShareFile } from '@/api/types';
+import type { IDailyShare, IPage, IShareCover, IShareFile } from '@/api/types';
 
 /** 全部日常（分页，按发布时间倒序） */
 export const getAllDailyApi = (current = 1, size = 10) => {
@@ -9,6 +9,15 @@ export const getAllDailyApi = (current = 1, size = 10) => {
 /** 指定用户的日常（分页）：userId 为空默认查当前登录用户 */
 export const getUserDailyApi = (current = 1, size = 10, userId?: string) => {
     return http.post<IPage<IDailyShare>>('/daily/share/user', {
+        current,
+        size,
+        in: userId ? { userId } : {},
+    });
+};
+
+/** 分享封面列表（分页轻量接口）：每条只含缩略图封面（视频为 FFmpeg 截图），详情页再拉全量文件 */
+export const getShareCoversApi = (current = 1, size = 10, userId?: string) => {
+    return http.post<IPage<IShareCover>>('/daily/share/covers', {
         current,
         size,
         in: userId ? { userId } : {},

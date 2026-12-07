@@ -13,7 +13,7 @@ export interface IAvatar {
     url: string;
 }
 
-/** 用户（password/salt 接口会返回但禁止展示） */
+/** 用户（password 接口会返回但禁止展示） */
 export interface IUser {
     id: string;
     userName: string;
@@ -54,7 +54,6 @@ export interface IVerifyCode {
 /** 登录结果 */
 export interface ILoginResult {
     token: string;
-    salt: string;
 }
 
 /** 分享下的文件明细 */
@@ -88,6 +87,23 @@ export interface IDailyShare {
     /** 兼容别名，值同 title */
     groupName?: string;
     fileCount?: number;
+}
+
+/** 分享封面列表项（轻量接口）：封面为图片缩略图 / 视频截图，详情页再拉全量文件 */
+export interface IShareCover {
+    /** 分享 ID（详情 / 删除等接口使用） */
+    shareId: string;
+    title?: string;
+    /** 封面地址（完整 URL）；视频截图生成失败时为 null */
+    coverUrl: string | null;
+    /** 封面类型：image / video */
+    coverType: IShareFile['fileType'];
+    /** 分享下的文件总数 */
+    fileCount?: number;
+    createTime?: string;
+    userId?: string;
+    userName?: string;
+    avatar?: IAvatar | null;
 }
 
 /** 分页结果 */
