@@ -52,28 +52,29 @@ const emit = defineEmits<{
                 </view>
             </view>
             <view class="info-card__ops">
-                <view v-if="showSave" class="info-card__save" @tap="emit('save')">
-                    <hy-icon
-                        name="download"
-                        :color="toolsStore.themeColor"
-                        size="20"
-                    ></hy-icon>
-                    <text class="info-card__save-text">{{
-                        saving ? '保存中' : '保存'
-                    }}</text>
-                </view>
-                <view
+                <!-- 镂空小按钮：icon/文字/边框同色（plain 下跟随 color） -->
+                <hy-button
+                    v-if="showSave"
+                    :text="saving ? '保存中' : '保存'"
+                    size="small"
+                    shape="circle"
+                    plain
+                    :color="toolsStore.themeColor"
+                    :icon="{ name: 'download' }"
+                    :loading="saving"
+                    loading-text="保存中"
+                    @click="emit('save')"
+                ></hy-button>
+                <hy-button
                     v-if="canDelete"
-                    class="info-card__delete"
-                    @tap="emit('delete')"
-                >
-                    <hy-icon
-                        name="delete"
-                        color="#EF4444"
-                        size="20"
-                    ></hy-icon>
-                    <text class="info-card__delete-text">删除</text>
-                </view>
+                    text="删除"
+                    size="small"
+                    shape="circle"
+                    plain
+                    color="#EF4444"
+                    :icon="{ name: 'delete' }"
+                    @click="emit('delete')"
+                ></hy-button>
             </view>
         </view>
 
@@ -137,34 +138,6 @@ const emit = defineEmits<{
         display: flex;
         align-items: center;
         gap: 16rpx;
-    }
-
-    &__save {
-        display: flex;
-        align-items: center;
-        gap: 8rpx;
-        padding: 12rpx 24rpx;
-        background: rgba($hy-primary, 0.08);
-        border-radius: 24rpx;
-    }
-
-    &__save-text {
-        font-size: 24rpx;
-        color: $hy-primary;
-    }
-
-    &__delete {
-        display: flex;
-        align-items: center;
-        gap: 8rpx;
-        padding: 12rpx 24rpx;
-        background: rgba(239, 68, 68, 0.08);
-        border-radius: 24rpx;
-    }
-
-    &__delete-text {
-        font-size: 24rpx;
-        color: #ef4444;
     }
 
     &__title {
