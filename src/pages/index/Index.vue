@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import {
+    onShareAppMessage,
+    onShareTimeline,
+    onShow,
+} from '@dcloudio/uni-app';
 import { IconConfig, useMessage, useToast } from '@hy-app/ui';
 import { deleteShareApi, getAllDailyApi } from '@/api/module/daily';
 import type { IDailyShare } from '@/api/types';
 import { useToolsStore, useUserStore } from '@/store';
+import CommentPanel from './components/comment-panel.vue';
 import FeedItem from './components/feed-item.vue';
+import SharePanel from './components/share-panel.vue';
 
 definePage({
     style: {
@@ -175,6 +181,43 @@ const onDelete = (share: IDailyShare) => {
     });
 };
 
+/* ==================== 评论 / 分享面板 ==================== */
+
+const commentVisible = ref(false);
+const shareVisible = ref(false);
+/** 打开面板时对应的分享（用于面板展示与分享内容） */
+const panelShare = ref<IDailyShare | null>(null);
+
+const onComment = (share: IDailyShare) => {
+    panelShare.value = share;
+    commentVisible.value = true;
+};
+
+const onShare = (share: IDailyShare) => {
+    panelShare.value = share;
+    shareVisible.value = true;
+};
+
+/** 分享面板「微信好友」按钮（open-type=share）触发的小程序转发内容 */
+onShareAppMessage(() => {
+    const s = panelShare.value;
+    return {
+        title: s?.title || s?.content || `${s?.userName || '旅行者'}的旅行日常`,
+        path: `/pages/detail/Index?id=${s?.id ?? ''}`,
+        imageUrl: s?.shareUrl,
+    };
+});
+
+/** 朋友圈分享内容（右上角菜单分享时生效） */
+onShareTimeline(() => {
+    const s = panelShare.value;
+    return {
+        title: s?.title || s?.content || `${s?.userName || '旅行者'}的旅行日常`,
+        query: `id=${s?.id ?? ''}`,
+        imageUrl: s?.shareUrl,
+    };
+});
+
 /** 发布完成后刷新（发布页设置标记） */
 onShow(() => {
     calcHeight();
@@ -214,6 +257,8 @@ loadFirst();
                         :active="index === current"
                         :can-delete="canDelete(share)"
                         @user="goUserPage(share)"
+                        @comment="onComment(share)"
+                        @share="onShare(share)"
                         @delete="onDelete(share)"
                     ></feed-item>
                     <view v-else class="feed__placeholder"></view>
@@ -248,6 +293,18 @@ loadFirst();
                 ></hy-loading>
             </view>
         </view>
+
+        <!-- 评论面板（空态占位） -->
+        <comment-panel
+            v-model:show="commentVisible"
+            :share="panelShare"
+        ></comment-panel>
+
+        <!-- 分享面板 -->
+        <share-panel
+            v-model:show="shareVisible"
+            :share="panelShare"
+        ></share-panel>
 
         <hy-float-button
             :inactive-icon="IconConfig.CAMERA"
