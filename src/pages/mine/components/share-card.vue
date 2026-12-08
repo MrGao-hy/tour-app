@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { IconConfig } from '@hy-app/ui';
 /**
- * 我的页日常横滑格子项（封面 + 视频播放图标 + 删除按钮 + 标题）
- * 数据来自轻量封面接口（IShareCover）：封面地址由页面层传入（视频为截图，缺失时深色渐变兜底）
+ * 我的页日常横滑格子项（媒体封面复用公共组件 media-cover + 删除按钮 + 标题）
+ * 数据来自轻量封面接口（IShareCover）
  */
 interface IProps {
     /** 封面图地址 */
@@ -26,26 +25,11 @@ const emit = defineEmits<{
 
 <template>
     <view class="share-card" @tap="emit('tap')">
-        <hy-image
-            :src="cover"
-            width="100%"
+        <media-cover
+            :cover="cover"
+            :is-video="isVideo"
             height="400rpx"
-            mode="aspectFill"
-            bg-color="#E2E8F0"
-            radius="16"
-        ></hy-image>
-        <!-- 视频标识：居中播放图标；截图缺失时深色渐变兜底（与用户主页 share-grid 视觉统一） -->
-        <view
-            v-if="isVideo"
-            class="share-card__video-tag"
-            :class="{ 'share-card__video-tag--fallback': cover }"
-        >
-            <hy-icon
-                :name="IconConfig.PLAY_CIRCLE_FILL"
-                color="#ffffff"
-                size="40"
-            ></hy-icon>
-        </view>
+        ></media-cover>
         <!-- 删除按钮 -->
         <view class="share-card__delete" @tap.stop="emit('delete')">
             <hy-icon name="close" color="#fff" size="10"></hy-icon>
@@ -59,27 +43,6 @@ const emit = defineEmits<{
     position: relative;
     width: 280rpx;
     flex-shrink: 0;
-
-    &__video-tag {
-        /* 有截图时透明覆盖层居中放图标 */
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        /* 圆角与 hy-image radius=16(px) 对齐 */
-        border-radius: 16px;
-        overflow: hidden;
-        height: 400rpx;
-
-        /* 截图缺失兜底：深色渐变独立占位（同用户主页） */
-        &--fallback {
-            background: rgb(0 0 0 / 0.3);
-        }
-    }
 
     &__delete {
         position: absolute;

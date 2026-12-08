@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { IconConfig } from '@hy-app/ui';
 import { reactive } from 'vue';
 import type { IShareCover } from '@/api/types';
 
 /**
- * 用户主页日常三列格子：图片缩略图 / 视频截图封面 + 播放图标 + 标题
+ * 用户主页日常三列格子：媒体封面（公共组件 media-cover）+ 标题
  * 数据来自轻量封面接口（5.4），点击格子由页面跳转详情拉全量
  */
 interface IProps {
@@ -20,8 +19,9 @@ const emit = defineEmits<{
     (e: 'item', share: IShareCover): void;
 }>();
 
-/** 有可显示封面的格子：图片缩略图 / 已生成截图的视频（截图缺失时走渐变兜底） */
-const hasCover = (share: IShareCover) => !!share.coverUrl;
+/** 需要渲染媒体块的格子：图片缩略图 / 视频（截图缺失走组件内渐变兜底） */
+const showMedia = (share: IShareCover) =>
+    !!share.coverUrl || share.coverType === 'video';
 
 /** H5 端启用可见区懒加载（原生 lazy-load 在 H5 无效）；小程序/App 端直接渲染 */
 let lazyEnabled = false;
@@ -53,36 +53,18 @@ const markVisible = (id: string) => () => {
             <!-- H5 懒加载：同尺寸占位进入视口（提前 200px）后才换真图，避免一次性请求全部封面；
                  v-lazy 是自定义指令，小程序端模板编译器不支持，必须用条件编译隔离 -->
             <view
-                v-if="hasCover(share) && !isVisible(share)"
+                v-if="showMedia(share) && !isVisible(share)"
                 v-lazy="markVisible(share.shareId)"
                 class="share-grid__placeholder"
             ></view>
             <!-- #endif -->
-            <hy-image
-                v-if="hasCover(share) && isVisible(share)"
-                :src="share.coverUrl ?? ''"
-                width="100%"
-                height="300rpx"
-                mode="aspectFill"
-                bg-color="#E2E8F0"
-                radius="16"
-            ></hy-image>
-            <!-- 视频标识：覆盖截图居中；截图缺失（coverUrl 为 null）时深色渐变兜底 -->
-            <view
-                v-if="share.coverType === 'video'"
-                class="share-grid__video"
-                :class="{ 'share-grid__video--fallback': !share.coverUrl }"
-            >
-                <hy-icon
-                    :name="IconConfig.PLAY_CIRCLE_FILL"
-                    color="#ffffff"
-                    size="40"
-                ></hy-icon>
-            </view>
+            <media-cover
+                v-if="showMedia(share) && isVisible(share)"
+                :cover="share.coverUrl ?? ''"
+                :is-video="share.coverType === 'video'"
+            ></media-cover>
 
-            <text class="share-grid__title">{{
-                share.title || '无标题'
-            }}</text>
+            <text class="share-grid__title">{{ share.title || '无标题' }}</text>
         </view>
     </view>
 </template>
@@ -104,28 +86,6 @@ const markVisible = (id: string) => () => {
         /* 圆角与 hy-image radius=16(px) 对齐 */
         border-radius: 16px;
         background-color: #e2e8f0;
-    }
-
-    &__video {
-        /* 有截图时绝对定位覆盖在 hy-image 上 */
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        /* 圆角与 hy-image radius=16(px) 对齐 */
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 32rpx;
-        overflow: hidden;
-
-        /* 截图缺失兜底：深色渐变独立占位（300rpx 高） */
-        &--fallback {
-            position: relative;
-            height: 300rpx;
-            background: linear-gradient(135deg, #334155, #0f172a);
-        }
     }
 
     &__title {
